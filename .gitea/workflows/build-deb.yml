@@ -105,7 +105,7 @@ jobs:
           DEB: ${{ needs.build.outputs.deb }}
           VERSION: ${{ needs.build.outputs.version }}
         run: |
-          BASE="https://gitea.darvik.synology.me:8443/api/packages/Cogitor/generic/cogitor-products"
+          BASE="http://gitea:3000/api/packages/Cogitor/generic/cogitor-products"
           AUTH="Authorization: token ${GITEA_TOKEN}"
 
           # Always update the rolling "latest" slot (delete old → upload new)
@@ -137,7 +137,7 @@ jobs:
       # be pinned — the repo has no tags or releases.
       - name: Create Release
         env:
-          API: https://gitea.darvik.synology.me:8443/api/v1/repos/${{ github.repository }}
+          API: http://gitea:3000/api/v1/repos/${{ github.repository }}
           TOKEN: ${{ secrets.GITEA_TOKEN }}
           TAG: ${{ github.ref_name }}
           DEB: ${{ needs.build.outputs.deb }}
