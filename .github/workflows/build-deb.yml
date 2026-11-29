@@ -16,9 +16,12 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       deb: ${{ steps.version.outputs.deb }}
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -32,12 +35,25 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Read version
+      - name: Read version & detect tag
         id: version
         run: |
           VERSION="$(tr -d '[:space:]' < version.txt)"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "deb=iot-platform_${VERSION}_amd64.deb" >> "$GITHUB_OUTPUT"
+
+          TAG=""
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            # Handle Gitea push-mirror: tag may be synced alongside master
+            # without triggering a separate tag workflow event on GitHub.
+            TAG="$(git tag --points-at HEAD 'v*' | sort -V | tail -n 1)"
+            if [ -z "$TAG" ] && git rev-parse -q --verify "refs/tags/v${VERSION}" >/dev/null; then
+              TAG="v${VERSION}"
+            fi
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
       - name: Build .deb
         run: bash deb/build.sh "${{ steps.version.outputs.version }}"
@@ -53,7 +69,7 @@ jobs:
     runs-on: ubuntu-latest
     name: Create GitHub Release
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: needs.build.outputs.tag != ''
     permissions:
       contents: write
     steps:
@@ -65,9 +81,10 @@ jobs:
       - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.build.outputs.tag }}
           DEB: ${{ needs.build.outputs.deb }}
           VERSION: ${{ needs.build.outputs.version }}
+          IS_TAG_PUSH: ${{ startsWith(github.ref, 'refs/tags/v') }}
         run: |
           NOTES=$(cat <<EOF
           IoT Platform Go v${VERSION}
@@ -83,8 +100,12 @@ jobs:
           )
 
           if gh release view "${TAG}" >/dev/null 2>&1; then
-            gh release edit "${TAG}" --title "v${VERSION}" --notes "${NOTES}"
-            gh release upload "${TAG}" "${DEB}" --clobber
+            if [ "${IS_TAG_PUSH}" = "true" ] || [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+              gh release edit "${TAG}" --title "v${VERSION}" --notes "${NOTES}"
+              gh release upload "${TAG}" "${DEB}" --clobber
+            else
+              echo "Release ${TAG} already exists; skipping update on branch push."
+            fi
           else
             gh release create "${TAG}" "${DEB}" --title "v${VERSION}" --notes "${NOTES}"
           fi
