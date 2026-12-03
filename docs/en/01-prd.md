@@ -12,7 +12,7 @@ Related docs: [API](02-api.md), [Auth](03-auth.md), [MQTT](04-mqtt.md), [Automat
 
 ## 1. Vision
 
-Cogitor IoT Platform is a **self-hosted, single-binary IoT backend and operations dashboard** for managing ESP32-class devices over MQTT. It provides everything a small-to-medium deployment needs — device provisioning, telemetry ingestion, remote procedure calls, OTA firmware updates, automation, and an LLM integration surface — without depending on cloud services or third-party platforms.
+Cogitor IoT Platform is a **self-hosted, single-binary IoT backend and operations dashboard** for managing any device that connects over MQTT and follows the platform's topic convention (native, Alink, or ThingsBoard). It provides everything a small-to-medium deployment needs — device provisioning, telemetry ingestion, remote procedure calls, OTA firmware updates, automation, and an LLM integration surface — without depending on cloud services or third-party platforms.
 
 The guiding principle: **one process, one binary, zero external SaaS**.
 
@@ -33,7 +33,7 @@ The guiding principle: **one process, one binary, zero external SaaS**.
 ## 3. Target Users
 
 ### 3.1 Primary — Device Maker / Lab Operator
-- Builds ESP32-based devices (LED controllers, sensors, actuators)
+- Builds or operates MQTT-capable devices (ESP32, Raspberry Pi, Linux gateways, sensors, LED controllers, actuators)
 - Needs a dashboard to see device status, push firmware, and send commands
 - Runs the platform on a home NAS or a Raspberry Pi
 - Wants minimal ops overhead
@@ -203,7 +203,7 @@ The guiding principle: **one process, one binary, zero external SaaS**.
 
 ```mermaid
 graph TB
-    subgraph Devices["ESP32 Devices"]
+    subgraph Devices["MQTT Devices"]
         ESP1["Sensor / Actuator"]
         ESP2["LED Controller"]
         ESP3["Camera / Other"]

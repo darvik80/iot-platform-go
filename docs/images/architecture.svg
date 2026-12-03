@@ -115,7 +115,7 @@
 
   <!-- Devices -->
   <rect x="30" y="268" width="200" height="160" rx="10" class="ext"/>
-  <text x="130" y="296" class="bt">ESP32 devices</text>
+  <text x="130" y="296" class="bt">MQTT devices</text>
   <text x="130" y="318" class="bs">username product.device</text>
   <text x="130" y="334" class="bs">password = access token</text>
   <text x="130" y="356" class="mono">v1/me/&#8230; (short)</text>
