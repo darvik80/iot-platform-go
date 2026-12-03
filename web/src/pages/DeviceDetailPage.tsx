@@ -202,9 +202,6 @@ export function DeviceDetailPage() {
                       <div className="d-flex flex-wrap align-items-center gap-2 mt-1">
                         <span className="badge badge-online">CoAP</span>
                         <span className="mono">{c.coap_session.remote || '?'}</span>
-                        {c.coap_session.observers?.length ? (
-                          <span className="muted mono">{c.coap_session.observers.join(', ')}</span>
-                        ) : null}
                       </div>
                     )}
                   </td>
