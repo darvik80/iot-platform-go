@@ -10,11 +10,21 @@ import { platformWS } from './ws';
 //
 // load must be stable (wrap it in useCallback with its filter dependencies):
 // a new function identity triggers an immediate reload.
-export function useLiveReload(load: () => unknown, events: readonly string[], fallbackMs = 15000, debounceMs = 300) {
+//
+// When enabled is false nothing is loaded, subscribed or polled. Turning it back
+// on reloads once, so a hidden panel refreshes when it is shown again.
+export function useLiveReload(
+  load: () => unknown,
+  events: readonly string[],
+  fallbackMs = 15000,
+  debounceMs = 300,
+  enabled = true,
+) {
   // Depend on the event names by value so callers can pass a literal array.
   const eventKey = events.join('|');
 
   useEffect(() => {
+    if (!enabled) return;
     const names = new Set(eventKey.split('|'));
     const run = () => {
       void load();
@@ -37,5 +47,5 @@ export function useLiveReload(load: () => unknown, events: readonly string[], fa
       window.clearInterval(poll);
       unsubscribe();
     };
-  }, [load, eventKey, fallbackMs, debounceMs]);
+  }, [load, eventKey, fallbackMs, debounceMs, enabled]);
 }

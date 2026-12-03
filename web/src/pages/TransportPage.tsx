@@ -51,7 +51,14 @@ export function TransportPage() {
         ))}
       </div>
       <div id="transport-tabpanel" role="tabpanel" aria-labelledby={`transport-tab-${tab}`}>
-        {tab === 'mqtt' ? <MqttPanel /> : <CoapPanel />}
+        {/* Both panels stay mounted so a tab switch is instant and keeps the
+            last data on screen; the hidden one does not poll. */}
+        <div hidden={tab !== 'mqtt'}>
+          <MqttPanel active={tab === 'mqtt'} />
+        </div>
+        <div hidden={tab !== 'coap'}>
+          <CoapPanel active={tab === 'coap'} />
+        </div>
       </div>
     </div>
   );

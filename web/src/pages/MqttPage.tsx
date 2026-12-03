@@ -10,7 +10,9 @@ import type { MQTTStatus } from '../types';
 const MQTT_LIVE_EVENTS = ['mqtt', 'device.status'];
 
 // MqttPanel is the MQTT tab of the Transport page (see TransportPage).
-export function MqttPanel() {
+// It stays mounted while hidden (active=false) so switching tabs does not
+// reset it; it only polls while active.
+export function MqttPanel({ active }: { active: boolean }) {
   const t = useT();
   const [st, setSt] = useState<MQTTStatus | null>(null);
   const [error, setError] = useState('');
@@ -24,8 +26,10 @@ export function MqttPanel() {
     }
   }, []);
 
-  useLiveReload(load, MQTT_LIVE_EVENTS, 5000);
+  useLiveReload(load, MQTT_LIVE_EVENTS, 5000, 300, active);
 
+  // Until the first response, show placeholders instead of "down" / zeros.
+  const loaded = st !== null;
   const s = st || ({ listening: false, client_count: 0, clients: [], events: [] } as MQTTStatus);
 
   return (
@@ -35,15 +39,15 @@ export function MqttPanel() {
         <div className="col-6 col-md-3">
           <div className="stat-card">
             <div className="label">{t('common.status')}</div>
-            <div className="value" style={{ fontSize: '1.1rem', color: s.listening ? 'var(--ok)' : 'var(--crit)' }}>
-              {s.listening ? t('mqtt.listening') : t('common.down')}
+            <div className="value" style={{ fontSize: '1.1rem', color: !loaded ? 'var(--muted)' : s.listening ? 'var(--ok)' : 'var(--crit)' }}>
+              {!loaded ? '\u2014' : s.listening ? t('mqtt.listening') : t('common.down')}
             </div>
           </div>
         </div>
         <div className="col-6 col-md-3">
           <div className="stat-card">
             <div className="label">{t('mqtt.sessions')}</div>
-            <div className="value">{s.client_count}</div>
+            <div className="value">{loaded ? s.client_count : '\u2014'}</div>
           </div>
         </div>
       </div>
@@ -60,7 +64,7 @@ export function MqttPanel() {
           <div className="stat-card">
             <div className="label">WS</div>
             <div className="value mono" style={{ fontSize: '0.9rem' }}>
-              {s.ws_addr || <span className="muted">off</span>}
+              {!loaded ? '\u2014' : s.ws_addr || <span className="muted">off</span>}
             </div>
           </div>
         </div>
@@ -68,7 +72,7 @@ export function MqttPanel() {
           <div className="stat-card">
             <div className="label">TLS</div>
             <div className="value mono" style={{ fontSize: '0.9rem' }}>
-              {s.tls_addr || <span className="muted">off</span>}
+              {!loaded ? '\u2014' : s.tls_addr || <span className="muted">off</span>}
             </div>
             {s.tls_addr && (
               <a className="small" href="/api/v1/mqtt/ca.pem" download>
@@ -116,7 +120,7 @@ export function MqttPanel() {
               ) : (
                 <tr>
                   <td colSpan={7} className="muted">
-                    {t('mqtt.noClients')}
+                    {loaded ? t('mqtt.noClients') : t('common.loading')}
                   </td>
                 </tr>
               )}
@@ -159,7 +163,7 @@ export function MqttPanel() {
               ) : (
                 <tr>
                   <td colSpan={7} className="muted">
-                    {t('mqtt.noEvents')}
+                    {loaded ? t('mqtt.noEvents') : t('common.loading')}
                   </td>
                 </tr>
               )}

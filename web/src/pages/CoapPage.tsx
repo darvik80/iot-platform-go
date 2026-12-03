@@ -10,7 +10,9 @@ import type { CoAPStatus } from '../types';
 const COAP_LIVE_EVENTS = ['device.status', 'telemetry'];
 
 // CoapPanel is the CoAP tab of the Transport page (see TransportPage).
-export function CoapPanel() {
+// It stays mounted while hidden (active=false) so switching tabs does not
+// reset it; it only polls while active.
+export function CoapPanel({ active }: { active: boolean }) {
   const t = useT();
   const [st, setSt] = useState<CoAPStatus | null>(null);
   const [error, setError] = useState('');
@@ -24,8 +26,10 @@ export function CoapPanel() {
     }
   }, []);
 
-  useLiveReload(load, COAP_LIVE_EVENTS, 5000);
+  useLiveReload(load, COAP_LIVE_EVENTS, 5000, 300, active);
 
+  // Until the first response, show placeholders instead of "down" / zeros.
+  const loaded = st !== null;
   const s = st || ({ listening: false, client_count: 0, clients: [], events: [] } as CoAPStatus);
 
   return (
@@ -35,22 +39,22 @@ export function CoapPanel() {
         <div className="col-6 col-md-3">
           <div className="stat-card">
             <div className="label">{t('common.status')}</div>
-            <div className="value" style={{ fontSize: '1.1rem', color: s.listening ? 'var(--ok)' : 'var(--crit)' }}>
-              {s.listening ? t('mqtt.listening') : t('common.down')}
+            <div className="value" style={{ fontSize: '1.1rem', color: !loaded ? 'var(--muted)' : s.listening ? 'var(--ok)' : 'var(--crit)' }}>
+              {!loaded ? '\u2014' : s.listening ? t('mqtt.listening') : t('common.down')}
             </div>
           </div>
         </div>
         <div className="col-6 col-md-3">
           <div className="stat-card">
             <div className="label">{t('coap.activeDevices')}</div>
-            <div className="value">{s.client_count}</div>
+            <div className="value">{loaded ? s.client_count : '\u2014'}</div>
           </div>
         </div>
         <div className="col-6 col-md-3">
           <div className="stat-card">
             <div className="label">UDP</div>
             <div className="value mono" style={{ fontSize: '0.9rem' }}>
-              {s.udp_addr || <span className="muted">off</span>}
+              {!loaded ? '\u2014' : s.udp_addr || <span className="muted">off</span>}
             </div>
           </div>
         </div>
@@ -58,7 +62,7 @@ export function CoapPanel() {
           <div className="stat-card">
             <div className="label">DTLS (PSK)</div>
             <div className="value mono" style={{ fontSize: '0.9rem' }}>
-              {s.dtls_addr || <span className="muted">off</span>}
+              {!loaded ? '\u2014' : s.dtls_addr || <span className="muted">off</span>}
             </div>
           </div>
         </div>
@@ -95,7 +99,7 @@ export function CoapPanel() {
               ) : (
                 <tr>
                   <td colSpan={5} className="muted">
-                    {t('coap.noClients')}
+                    {loaded ? t('coap.noClients') : t('common.loading')}
                   </td>
                 </tr>
               )}
@@ -141,7 +145,7 @@ export function CoapPanel() {
               ) : (
                 <tr>
                   <td colSpan={7} className="muted">
-                    {t('coap.noEvents')}
+                    {loaded ? t('coap.noEvents') : t('common.loading')}
                   </td>
                 </tr>
               )}
