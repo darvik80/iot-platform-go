@@ -25,7 +25,7 @@ function AccountMonitoring() {
   const [refresh, setRefresh] = useState(0);
   const devices = useMonitoringResource<Device[]>(request, activeMembership ? '/devices' : null, refresh);
   return <div className="monitoring-page">
-    <div className="d-flex align-items-start justify-content-between gap-3 mb-3">
+    <div className="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
       <div><h1 className="h3 mb-1">{t('nav.monitoring')}</h1><p className="muted small mb-0">{t('monitoring.accountScope', { account: activeMembership?.account_name || t('common.none') })}</p></div>
       <button type="button" className="btn btn-outline-secondary" onClick={() => setRefresh(v => v + 1)}>{t('common.refresh')}</button>
     </div>

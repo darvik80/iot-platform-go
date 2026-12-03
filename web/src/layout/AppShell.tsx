@@ -2,6 +2,7 @@ import { Link, NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { useLang, useT } from '../i18n/I18nContext';
+import { useTheme } from '../theme/ThemeContext';
 import { UserAvatar } from '../components/UserAvatar';
 import { api } from '../api/client';
 import { errorMsg, useToast } from '../components/Toast';
@@ -84,6 +85,32 @@ function DocsLink() {
   );
 }
 
+function ThemeToggleButton() {
+  const { effective, toggleTheme } = useTheme();
+  const t = useT();
+  return (
+    <button
+      type="button"
+      className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center justify-content-center"
+      onClick={toggleTheme}
+      title={t('widget.theme')}
+      aria-label={t('widget.theme')}
+      style={{ width: 31, height: 31, padding: 0 }}
+    >
+      {effective === 'dark' ? (
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+        </svg>
+      ) : (
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+        </svg>
+      )}
+    </button>
+  );
+}
+
 function AccountSwitcher() {
   const { memberships, activeAccountId, switchAccount } = useAuth();
   const [open, setOpen] = useState(false);
@@ -100,7 +127,7 @@ function AccountSwitcher() {
         <span className={`ms-1 ${open ? 'rotate-180' : ''}`} style={{ transition: 'transform .15s' }}>&#9662;</span>
       </button>
       {open && (
-        <div className="position-absolute bottom-100 start-0 end-0 mb-1 p-1 rounded border border-secondary bg-dark" style={{ zIndex: 1050 }}>
+        <div className="position-absolute bottom-100 start-0 end-0 mb-1 p-1 rounded surface-panel shadow" style={{ zIndex: 1050 }}>
           {memberships.map((m) => (
             <button
               key={m.account_id}
@@ -184,6 +211,7 @@ function SuspendedBanner() {
 function UserWidget() {
   const t = useT();
   const { lang, setLang } = useLang();
+  const { theme, setTheme } = useTheme();
   const { user, logout, activeMembership, refreshMe } = useAuth();
   const toast = useToast();
   const [open, setOpen] = useState(false);
@@ -282,6 +310,23 @@ function UserWidget() {
               </div>
             </div>
 
+            {/* Theme */}
+            <div className="px-3 py-2 border-bottom border-secondary">
+              <div className="small muted mb-1">{t('widget.theme')}</div>
+              <div className="btn-group btn-group-sm w-100">
+                {(['dark', 'light', 'system'] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    className={`btn ${theme === mode ? 'btn-primary' : 'btn-outline-secondary'}`}
+                    onClick={() => setTheme(mode)}
+                  >
+                    {t(mode === 'dark' ? 'widget.themeDark' : mode === 'light' ? 'widget.themeLight' : 'widget.themeSystem')}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             {/* Avatar */}
             <div className="px-3 py-2 border-bottom border-secondary">
               <button
@@ -335,10 +380,11 @@ export function AppShell() {
         <NavItems />
       </aside>
 
-      <div className="flex-grow-1 d-flex flex-column min-vh-100">
+      <div className="flex-grow-1 d-flex flex-column min-vh-100" style={{ minWidth: 0 }}>
         {/* Desktop top bar */}
         <header className="top-bar d-none d-md-flex align-items-center justify-content-end gap-2 px-3 py-2 border-bottom border-secondary">
           <DocsLink />
+          <ThemeToggleButton />
           <UserWidget />
         </header>
 
@@ -358,11 +404,12 @@ export function AppShell() {
               <line x1="3" y1="18" x2="21" y2="18" />
             </svg>
           </button>
-          <div className="brand flex-grow-1">
+          <div className="brand flex-grow-1 text-truncate">
             <img className="brand-mark" src="/favicon.svg" alt="" />
             Cogitor <span>IoT</span>
           </div>
           <DocsLink />
+          <ThemeToggleButton />
           <UserWidget />
         </header>
 
@@ -374,13 +421,13 @@ export function AppShell() {
         </main>
       </div>
 
-      <div className="offcanvas offcanvas-start text-bg-dark" tabIndex={-1} id="mobileNav">
-        <div className="offcanvas-header">
+      <div className="offcanvas offcanvas-start surface-panel border-0 border-end" tabIndex={-1} id="mobileNav">
+        <div className="offcanvas-header border-bottom border-secondary">
           <h5 className="offcanvas-title brand">
             <img className="brand-mark" src="/favicon.svg" alt="" />
             Cogitor <span>IoT</span>
           </h5>
-          <button type="button" className="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Close" />
+          <button type="button" className="btn-close" data-bs-dismiss="offcanvas" aria-label="Close" />
         </div>
         <div className="offcanvas-body d-flex flex-column">
           <NavItems onNavigate={() => {

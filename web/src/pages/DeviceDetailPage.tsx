@@ -181,6 +181,7 @@ export function DeviceDetailPage() {
         <div className="col-lg-6">
           <div className="panel">
             <h2 className="h6 text-uppercase muted">{t('device.connection')}</h2>
+            <div className="table-responsive">
             <table className="table table-sm table-borderless mb-0 small">
               <tbody>
                 <tr>
@@ -224,6 +225,7 @@ export function DeviceDetailPage() {
                 </tr>
               </tbody>
             </table>
+            </div>
             <div className="d-flex flex-wrap gap-2 mt-3">
               <button
                 type="button"

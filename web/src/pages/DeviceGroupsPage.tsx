@@ -87,7 +87,7 @@ function AccountDeviceGroups() {
   }
 
   return <div>
-    <div className="d-flex align-items-start justify-content-between gap-3 mb-3">
+    <div className="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
       <div>
         <h1 className="h3 mb-1">{t('nav.deviceGroups')}</h1>
       </div>
@@ -98,7 +98,7 @@ function AccountDeviceGroups() {
 
     {error && <div className="alert alert-danger">{error}</div>}
 
-    {loading ? <div className="panel muted">{t('common.loading')}</div> : groups.length === 0 ? <div className="panel muted">{t('deviceGroups.empty')}</div> : <div className="panel">
+    {loading ? <div className="panel muted">{t('common.loading')}</div> : groups.length === 0 ? <div className="panel muted">{t('deviceGroups.empty')}</div> : <div className="panel table-responsive">
       <table className="table table-hover mb-0">
         <thead>
           <tr>

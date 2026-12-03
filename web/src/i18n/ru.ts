@@ -580,6 +580,10 @@ export const ru: Record<string, string> = {
   // ── Виджет пользователя ─────────────────────────────────────────────
   'widget.profile': 'Профиль',
   'widget.language': 'Язык',
+  'widget.theme': 'Тема',
+  'widget.themeDark': 'Тёмная',
+  'widget.themeLight': 'Светлая',
+  'widget.themeSystem': 'Авто',
   'widget.uploadAvatar': 'Загрузить аватар',
   'widget.removeAvatar': 'Удалить аватар',
   'widget.accountSuspended': 'Аккаунт приостановлен — режим только для чтения',

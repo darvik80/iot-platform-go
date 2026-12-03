@@ -90,7 +90,7 @@ function ToastToast({ item, onDismiss }: { item: ToastItem; onDismiss: () => voi
   };
   return (
     <div
-      className={`toast-item bg-dark border ${colorClass[item.type]} rounded p-2 pe-3 d-flex align-items-start gap-2 shadow`}
+      className={`toast-item surface-panel border ${colorClass[item.type]} rounded p-2 pe-3 d-flex align-items-start gap-2 shadow`}
       style={{ animation: 'toast-slide-in 0.2s ease-out', minWidth: 260 }}
     >
       <span style={{ color: iconColor[item.type], fontSize: '1rem', lineHeight: 1, flexShrink: 0, marginTop: 1 }}>

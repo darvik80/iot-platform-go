@@ -165,7 +165,7 @@ export function CredsModal({
               </div>
               <p className="muted small mb-2">Wi‑Fi is only for the provisioning file — not stored on the platform.</p>
 
-              <pre className="bg-dark border border-secondary rounded p-2 small mono mb-2" style={{ maxHeight: 280, overflow: 'auto' }}>
+              <pre className="code-block p-2 small mono mb-2" style={{ maxHeight: 280, overflow: 'auto' }}>
                 {jsonText}
               </pre>
 
@@ -215,7 +215,7 @@ export function CredsModal({
 
               <details>
                 <summary className="small muted">MQTT / snippet</summary>
-                <pre className="bg-dark border border-secondary rounded p-2 small mono mt-2 mb-2">{snippetText}</pre>
+                <pre className="code-block p-2 small mono mt-2 mb-2">{snippetText}</pre>
                 <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => void copy('snippet', snippetText)}>
                   {copied === 'snippet' ? 'Copied snippet' : 'Copy snippet'}
                 </button>

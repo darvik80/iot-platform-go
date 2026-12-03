@@ -580,6 +580,10 @@ export const en: Record<string, string> = {
   // ── User Widget ─────────────────────────────────────────────────────
   'widget.profile': 'Profile',
   'widget.language': 'Language',
+  'widget.theme': 'Theme',
+  'widget.themeDark': 'Dark',
+  'widget.themeLight': 'Light',
+  'widget.themeSystem': 'Auto',
   'widget.uploadAvatar': 'Upload avatar',
   'widget.removeAvatar': 'Remove avatar',
   'widget.accountSuspended': 'Account suspended — read-only mode',

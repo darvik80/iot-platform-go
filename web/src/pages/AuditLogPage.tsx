@@ -138,7 +138,7 @@ export function AuditLogPage() {
 
   return (
     <div>
-      <div className="d-flex align-items-center justify-content-between mb-3">
+      <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
         <h1 className="h3 mb-0">{t('audit.title')}</h1>
         <div className="d-flex gap-2">
           <button type="button" className="btn btn-outline-secondary btn-sm" onClick={exportCsv} disabled={!entries.length}>
@@ -254,7 +254,7 @@ export function AuditLogPage() {
                         <summary className="cursor-pointer text-truncate" style={{ maxWidth: 200 }}>
                           JSON
                         </summary>
-                        <pre className="bg-dark border border-secondary rounded p-2 small mono mb-0 mt-1" style={{ maxHeight: 200, overflow: 'auto' }}>
+                        <pre className="code-block p-2 small mono mb-0 mt-1" style={{ maxHeight: 200, overflow: 'auto' }}>
                           {(() => {
                             try {
                               return JSON.stringify(JSON.parse(e.detail_json), null, 2);

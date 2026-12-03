@@ -281,7 +281,7 @@ export function MembersPanel() {
         <div className="modal-backdrop" onClick={() => setEditingUser(null)}>
           <div className="modal show d-block" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
             <div className="modal-dialog">
-              <div className="modal-content bg-dark border-secondary">
+              <div className="modal-content surface-panel">
                 <form onSubmit={handleUpdateUser}>
                   <div className="modal-header border-secondary">
                     <h5 className="modal-title">Edit user: {editingUser.login}</h5>
@@ -292,7 +292,7 @@ export function MembersPanel() {
                       <label className="form-label small">Email</label>
                       <input
                         type="email"
-                        className="form-control bg-dark text-light border-secondary"
+                        className="form-control"
                         value={editEmail}
                         onChange={(e) => setEditEmail(e.target.value)}
                         required
@@ -302,7 +302,7 @@ export function MembersPanel() {
                       <label className="form-label small">Display name</label>
                       <input
                         type="text"
-                        className="form-control bg-dark text-light border-secondary"
+                        className="form-control"
                         value={editDisplayName}
                         onChange={(e) => setEditDisplayName(e.target.value)}
                       />
@@ -311,7 +311,7 @@ export function MembersPanel() {
                       <label className="form-label small">New password <span className="muted">(leave empty to keep current)</span></label>
                       <input
                         type="password"
-                        className="form-control bg-dark text-light border-secondary"
+                        className="form-control"
                         value={editPassword}
                         onChange={(e) => setEditPassword(e.target.value)}
                         minLength={8}
@@ -445,7 +445,7 @@ export function InvitationsPanel({
       {inviteUrl && (
         <div className="panel mb-3">
           <p className="small mb-1">{t('users.shareLink')}</p>
-          <pre className="bg-dark border border-secondary rounded p-2 small mono user-select-all">{inviteUrl}</pre>
+          <pre className="code-block p-2 small mono user-select-all">{inviteUrl}</pre>
         </div>
       )}
 

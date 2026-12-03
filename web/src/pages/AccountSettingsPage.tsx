@@ -167,7 +167,7 @@ export function AccountSettingsPage() {
           </div>
           <div className="d-flex flex-column gap-2">
             {policies.map((p) => (
-              <div key={p.id} className="panel d-flex justify-content-between align-items-center">
+              <div key={p.id} className="panel d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div className="flex-grow-1">
                   <div className="d-flex align-items-center gap-2">
                     <strong>{p.name}</strong>

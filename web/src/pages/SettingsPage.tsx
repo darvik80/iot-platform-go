@@ -196,7 +196,7 @@ export function SettingsPage() {
                   <p className="muted small mb-1">
                     Name: <span className="mono">{created.name}</span>
                   </p>
-                  <pre className="bg-dark border border-secondary rounded p-2 small mono mb-2 user-select-all">
+                  <pre className="code-block p-2 small mono mb-2 user-select-all">
                     {created.token}
                   </pre>
                   <button
@@ -385,7 +385,7 @@ export function SettingsPage() {
                       </div>
                       <div className="mb-2">
                         <span className="muted">MQTT Password:</span>
-                        <pre className="bg-dark border border-secondary rounded p-2 small mono mb-0 mt-1 user-select-all text-break">
+                        <pre className="code-block p-2 small mono mb-0 mt-1 user-select-all text-break">
                           {newPlugin.mqtt_pass}
                         </pre>
                       </div>
@@ -447,7 +447,7 @@ export function SettingsPage() {
                         </div>
                         <div className="mb-2">
                           <span className="muted">MQTT Password:</span>
-                          <pre className="bg-dark border border-secondary rounded p-2 small mono mb-0 mt-1 user-select-all text-break">
+                          <pre className="code-block p-2 small mono mb-0 mt-1 user-select-all text-break">
                             {regenResult.mqtt_pass}
                           </pre>
                         </div>

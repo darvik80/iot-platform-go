@@ -161,7 +161,7 @@ export function SetupPage() {
             />
           ))}
         </div>
-        <div className="d-flex justify-content-between mb-3" style={{ fontSize: '0.7rem' }}>
+        <div className="d-flex flex-wrap justify-content-between gap-1 mb-3" style={{ fontSize: '0.7rem' }}>
           {STEPS.map((s) => (
             <span
               key={s.num}
@@ -448,7 +448,7 @@ export function SetupPage() {
         {/* Step 8: Review & Apply */}
         {step === 8 && state && (
           <div>
-            <div className="panel mb-3" style={{ background: '#141a22' }}>
+            <div className="panel table-responsive mb-3" style={{ background: 'var(--panel-inset)' }}>
               <table className="table table-sm mb-0" style={{ fontSize: '0.85rem' }}>
                 <tbody>
                   <ReviewRow label="Database" value={`${state.database_driver} — ${state.database_dsn}`} />
