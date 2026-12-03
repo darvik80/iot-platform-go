@@ -562,6 +562,9 @@ export const ru: Record<string, string> = {
   // ── Настройки аккаунта ──────────────────────────────────────────────
   'account.integrations': 'Интеграции',
   'account.accountInfo': 'Аккаунт',
+  'account.name': 'Аккаунт',
+  'account.slug': 'Slug',
+  'account.yourRole': 'Ваша роль',
 
   // ── Журнал аудита ───────────────────────────────────────────────────
   'audit.title': 'Журнал аудита',

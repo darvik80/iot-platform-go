@@ -562,6 +562,9 @@ export const en: Record<string, string> = {
   // ── Account Settings ────────────────────────────────────────────────
   'account.integrations': 'Integrations',
   'account.accountInfo': 'Account',
+  'account.name': 'Account',
+  'account.slug': 'Slug',
+  'account.yourRole': 'Your role',
 
   // ── Audit Log ───────────────────────────────────────────────────────
   'audit.title': 'Audit Log',

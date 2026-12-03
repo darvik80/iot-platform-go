@@ -7,7 +7,7 @@ import { useT } from '../i18n/I18nContext';
 import type { AccountInvitation, PluginPolicy } from '../types';
 import { InvitationsPanel, MembersPanel } from './UsersPage';
 
-const TABS = ['members', 'invitations', 'integrations', 'account'] as const;
+const TABS = ['members', 'invitations', 'integrations'] as const;
 type Tab = (typeof TABS)[number];
 
 function parseTab(value: string | null): Tab {
@@ -90,6 +90,35 @@ export function AccountSettingsPage() {
     <div>
       <h1 className="h3 mb-3">{t('nav.account')}</h1>
 
+      <div className="row g-3 mb-4">
+        <div className="col-12 col-sm-6 col-xl-3">
+          <div className="panel h-100 mb-0">
+            <div className="muted small">{t('account.name')}</div>
+            <div className="fw-semibold">{activeMembership?.account_name || '—'}</div>
+          </div>
+        </div>
+        <div className="col-12 col-sm-6 col-xl-3">
+          <div className="panel h-100 mb-0">
+            <div className="muted small">{t('account.slug')}</div>
+            <div className="mono">{activeMembership?.account_slug || '—'}</div>
+          </div>
+        </div>
+        <div className="col-12 col-sm-6 col-xl-3">
+          <div className="panel h-100 mb-0">
+            <div className="muted small">{t('common.status')}</div>
+            <span className={`badge ${activeMembership?.account_status === 'active' ? 'badge-online' : 'badge-offline'}`}>
+              {activeMembership?.account_status || '—'}
+            </span>
+          </div>
+        </div>
+        <div className="col-12 col-sm-6 col-xl-3">
+          <div className="panel h-100 mb-0">
+            <div className="muted small">{t('account.yourRole')}</div>
+            <div className="fw-semibold">{activeMembership?.role || '—'}</div>
+          </div>
+        </div>
+      </div>
+
       <ul className="nav nav-tabs mb-3">
         {TABS.map((tabKey) => {
           const pendingInvites = invitations.filter((i) => i.status === 'pending').length;
@@ -98,9 +127,7 @@ export function AccountSettingsPage() {
               ? t('users.members')
               : tabKey === 'invitations'
                 ? t('users.invitations')
-                : tabKey === 'integrations'
-                  ? t('account.integrations')
-                  : t('account.accountInfo');
+                : t('account.integrations');
           return (
             <li key={tabKey} className="nav-item">
               <button
@@ -173,16 +200,6 @@ export function AccountSettingsPage() {
             ))}
             {policies.length === 0 && <div className="muted small">No catalog plugins registered.</div>}
           </div>
-        </div>
-      )}
-
-      {/* ── Account tab ─────────────────────────────────────────────────── */}
-      {tab === 'account' && (
-        <div className="panel mono small">
-          <div>Account: {activeMembership?.account_name}</div>
-          <div>Slug: {activeMembership?.account_slug}</div>
-          <div>Status: {activeMembership?.account_status}</div>
-          <div>Your role: {activeMembership?.role}</div>
         </div>
       )}
 
