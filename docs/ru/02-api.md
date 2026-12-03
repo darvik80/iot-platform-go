@@ -80,7 +80,7 @@ WebSocket для real-time обновлений: `GET /api/v1/ws?token=<jwt>` �
 | GET | `/users` | админ платформы | Список всех пользователей |
 | PATCH | `/users/{id}` | admin | Изменить профиль (`display_name`, `email`, `password` ≥ 8 символов). Админ аккаунта может менять себя и пользователей, состоящих только в его аккаунте; `role` / `disabled` — только админ платформы |
 | DELETE | `/users/{id}` | админ платформы | Удалить пользователя |
-| GET | `/audit-log?limit=` | admin | Аудит-лог |
+| GET | `/audit-log?limit=&offset=&action=&entity_type=&user_id=&from=&to=&q=` | admin | Аудит-лог, сначала новые. `limit` ≤ 500 (по умолчанию 100). `from`/`to` — эпоха в мс. `q` — подстрока в detail, entity id и логине пользователя. Заголовок ответа `X-Total-Count` — общее число записей |
 
 ---
 
@@ -131,7 +131,7 @@ WebSocket для real-time обновлений: `GET /api/v1/ws?token=<jwt>` �
 
 | Метод | Путь | Описание |
 |-------|------|----------|
-| GET | `/devices?product_id=&status=&q=` | Список с фильтрацией |
+| GET | `/devices?product_id=&group_id=&status=&q=&tag=&transport=&stale_secs=&sort=&dir=&limit=&offset=` | Список с фильтрацией и пагинацией. `group_id` — участники группы устройств (ручной или динамической). `transport` = `mqtt`, `coap` или `none` (нет живой сессии). `stale_secs` — устройства, не бывшие на связи столько секунд (или никогда). `sort` = `device_id`, `name`, `product`, `status`, `fw_version`, `last_seen` или `updated`, `dir=asc|desc`. Без `limit` возвращаются все совпадения; `limit` ≤ 1000. В каждом элементе — `transports` (`mqtt`, `coap`). Заголовок `X-Total-Count` — общее число |
 | POST | `/devices` | Создание в продукте активного аккаунта. Пара `product_id.device_id` — это MQTT-логин, поэтому она уникальна на всей платформе. Возвращает `credentials` **один раз** |
 | GET | `/devices/{id}` | Детали + атрибуты + последняя телеметрия |
 | PUT | `/devices/{id}` | Обновить метаданные |

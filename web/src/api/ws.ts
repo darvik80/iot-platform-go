@@ -5,6 +5,7 @@ export class PlatformWS {
   private handlers = new Set<Handler>();
   private timer: number | null = null;
   private token = '';
+  private open = false;
 
   connect(token: string) {
     this.close();
@@ -13,6 +14,9 @@ export class PlatformWS {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
     const ws = new WebSocket(`${proto}://${location.host}/api/v1/ws?token=${encodeURIComponent(token)}`);
     this.ws = ws;
+    ws.onopen = () => {
+      this.open = true;
+    };
     ws.onmessage = (ev) => {
       try {
         const msg = JSON.parse(ev.data);
@@ -22,9 +26,16 @@ export class PlatformWS {
       }
     };
     ws.onclose = () => {
+      this.open = false;
       if (!this.token) return;
       this.timer = window.setTimeout(() => this.connect(this.token), 3000);
     };
+  }
+
+  // isOpen reports whether the live channel is currently connected. Pages use
+  // it to decide whether they still need a polling fallback.
+  isOpen() {
+    return this.open;
   }
 
   subscribe(handler: Handler) {
@@ -40,6 +51,7 @@ export class PlatformWS {
       this.timer = null;
     }
     this.token = '';
+    this.open = false;
     if (this.ws) {
       this.ws.onclose = null;
       this.ws.close();

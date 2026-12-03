@@ -80,7 +80,7 @@ Details: [03-auth.md](03-auth.md).
 | GET | `/users` | platform admin | List all users |
 | PATCH | `/users/{id}` | admin | Update profile (`display_name`, `email`, `password` ≥ 8 chars). Account admins may edit themselves and users who belong only to their account; `role` / `disabled` — platform admin only |
 | DELETE | `/users/{id}` | platform admin | Delete user |
-| GET | `/audit-log?limit=` | admin | Audit log |
+| GET | `/audit-log?limit=&offset=&action=&entity_type=&user_id=&from=&to=&q=` | admin | Audit log, newest first. `limit` ≤ 500 (default 100). `from`/`to` are epoch ms. `q` is a case-sensitive-free substring match on detail, entity id and user login. Response header `X-Total-Count` gives the total |
 
 ---
 
@@ -131,7 +131,7 @@ Product schema details (methods, metrics, attributes): [09-product-schema.md](09
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/devices?product_id=&status=&q=` | List with filtering |
+| GET | `/devices?product_id=&group_id=&status=&q=&tag=&transport=&stale_secs=&sort=&dir=&limit=&offset=` | List with filtering and paging. `group_id` keeps the members of a device group (manual or dynamic scope). `transport` = `mqtt`, `coap` or `none` (no live session). `stale_secs` keeps devices not seen for that long (or never). `sort` = `device_id`, `name`, `product`, `status`, `fw_version`, `last_seen` or `updated`, with `dir=asc|desc`. Without `limit` all matches are returned; `limit` ≤ 1000. Each item has `transports` (`mqtt`, `coap`). Response header `X-Total-Count` gives the total |
 | POST | `/devices` | Create under a product of the active account. The pair `product_id.device_id` is the MQTT username, so it must be unique across the whole platform. Returns `credentials` **once** |
 | GET | `/devices/{id}` | Detail + attributes + latest telemetry |
 | PUT | `/devices/{id}` | Update metadata |

@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
-import { platformWS } from '../api/ws';
+import { useLiveReload } from '../api/live';
 import { SeverityBadge } from '../components/StatusBadge';
 import { formatAge } from '../utils/format';
 import { useT } from '../i18n/I18nContext';
 import type { MQTTStatus } from '../types';
+
+const MQTT_LIVE_EVENTS = ['mqtt', 'device.status'];
 
 // MqttPanel is the MQTT tab of the Transport page (see TransportPage).
 export function MqttPanel() {
@@ -22,17 +24,7 @@ export function MqttPanel() {
     }
   }, []);
 
-  useEffect(() => {
-    void load();
-    const t = window.setInterval(() => void load(), 2500);
-    const unsub = platformWS.subscribe((msg) => {
-      if (msg.event === 'mqtt' || msg.event === 'device.status') void load();
-    });
-    return () => {
-      window.clearInterval(t);
-      unsub();
-    };
-  }, [load]);
+  useLiveReload(load, MQTT_LIVE_EVENTS, 5000);
 
   const s = st || ({ listening: false, client_count: 0, clients: [], events: [] } as MQTTStatus);
 

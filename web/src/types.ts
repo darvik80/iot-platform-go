@@ -104,6 +104,8 @@ export interface Device {
   log_level?: string;
   last_seen_at?: number | null;
   enabled?: boolean;
+  // Live sessions on this device: "mqtt" and/or "coap". Only the list endpoint fills it.
+  transports?: ('mqtt' | 'coap')[];
 }
 
 export interface DeviceProvision {
@@ -138,6 +140,17 @@ export interface DeviceCredentials {
   topic_style: string;
   snippet?: string;
   provision?: DeviceProvision;
+  // CoAP over DTLS (PSK) identity; present only when CoAP is enabled on the server.
+  dtls?: DTLSCredentials;
+}
+
+export interface DTLSCredentials {
+  host: string;
+  identity: string;
+  psk: string;
+  udp_port: number;
+  dtls_port: number;
+  uri: string;
 }
 
 export interface DeviceDetail {

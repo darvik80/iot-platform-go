@@ -241,6 +241,6 @@ test('documentation localizes every section and prose and keeps section icons', 
     ts.forEachChild(node, visit);
   };
   visit(doc);
-  assert.deepEqual(sections, ['getting-started', 'mqtt-connection', 'topic-reference', 'products-devices', 'monitoring', 'events-logs', 'rpc', 'ota', 'automation', 'users-roles', 'api-tokens']);
+  assert.deepEqual(sections, ['getting-started', 'mqtt-connection', 'topic-reference', 'products-devices', 'monitoring', 'device-groups', 'events-logs', 'rpc', 'ota', 'automation', 'users-roles', 'api-tokens']);
   assert.deepEqual(untranslated, [], 'Use translations for explanatory JSX text; keep protocol literals in code/mono markup');
 });

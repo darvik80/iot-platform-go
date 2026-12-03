@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
-import { platformWS } from '../api/ws';
+import { useLiveReload } from '../api/live';
 import { SeverityBadge } from '../components/StatusBadge';
 import { formatAge } from '../utils/format';
 import { useT } from '../i18n/I18nContext';
 import type { CoAPStatus } from '../types';
+
+const COAP_LIVE_EVENTS = ['device.status', 'telemetry'];
 
 // CoapPanel is the CoAP tab of the Transport page (see TransportPage).
 export function CoapPanel() {
@@ -22,17 +24,7 @@ export function CoapPanel() {
     }
   }, []);
 
-  useEffect(() => {
-    void load();
-    const timer = window.setInterval(() => void load(), 2500);
-    const unsub = platformWS.subscribe((msg) => {
-      if (msg.event === 'device.status' || msg.event === 'telemetry') void load();
-    });
-    return () => {
-      window.clearInterval(timer);
-      unsub();
-    };
-  }, [load]);
+  useLiveReload(load, COAP_LIVE_EVENTS, 5000);
 
   const s = st || ({ listening: false, client_count: 0, clients: [], events: [] } as CoAPStatus);
 
