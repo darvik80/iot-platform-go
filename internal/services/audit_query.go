@@ -83,7 +83,7 @@ func (p *Platform) QueryAuditLog(f AuditQuery) ([]AuditEntry, int, error) {
 		return nil, 0, err
 	}
 	defer rows.Close()
-	var out []AuditEntry
+	out := []AuditEntry{}
 	for rows.Next() {
 		var e AuditEntry
 		var uid sql.NullInt64

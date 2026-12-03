@@ -72,3 +72,18 @@ func TestRecordLoginAttemptAuditsFailedSignIns(t *testing.T) {
 		t.Error("password leaked into audit detail")
 	}
 }
+
+func TestQueryAuditLogEmptyReturnsNonNilSlice(t *testing.T) {
+	p := newTestPlatform(t, config.Config{})
+	list, total, err := p.QueryAuditLog(AuditQuery{AccountID: 1, Action: "login_blocked"})
+	if err != nil {
+		t.Fatalf("QueryAuditLog: %v", err)
+	}
+	if total != 0 || len(list) != 0 {
+		t.Fatalf("got total=%d len=%d, want 0", total, len(list))
+	}
+	if list == nil {
+		t.Fatal("QueryAuditLog returned nil slice; JSON encoding would produce null instead of []")
+	}
+}
+

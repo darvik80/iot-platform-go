@@ -63,6 +63,6 @@ export async function apiList<T>(path: string, opts: RequestInit = {}): Promise<
   const data = await res.json().catch(() => ([]));
   if (!res.ok) throw new Error((data as { error?: string }).error || res.statusText);
   const total = Number(res.headers.get('X-Total-Count'));
-  const items = data as T[];
+  const items = Array.isArray(data) ? (data as T[]) : [];
   return { items, total: Number.isFinite(total) && res.headers.has('X-Total-Count') ? total : items.length };
 }
