@@ -297,15 +297,19 @@ func (p *Platform) SeenRecently(accountID, devicePK int64, capability string, pa
 	return false
 }
 
-func (p *Platform) Audit(userID *int64, actorKind, action, entityType, entityID string, detail any) {
+func (p *Platform) Audit(accountID int64, userID *int64, actorKind, action, entityType, entityID string, detail any) {
 	var dj *string
 	if detail != nil {
 		b, _ := json.Marshal(detail)
 		s := string(b)
 		dj = &s
 	}
-	if _, err := p.DB.Exec(`INSERT INTO audit_log(user_id, actor_kind, action, entity_type, entity_id, detail_json, created_at) VALUES(?,?,?,?,?,?,?)`,
-		userID, actorKind, action, entityType, entityID, dj, db.NowMS()); err != nil && p.Log != nil {
+	var acc any
+	if accountID > 0 {
+		acc = accountID
+	}
+	if _, err := p.DB.Exec(`INSERT INTO audit_log(account_id, user_id, actor_kind, action, entity_type, entity_id, detail_json, created_at) VALUES(?,?,?,?,?,?,?,?)`,
+		acc, userID, actorKind, action, entityType, entityID, dj, db.NowMS()); err != nil && p.Log != nil {
 		p.Log.Error("failed to insert audit log", "action", action, "err", err)
 	}
 }

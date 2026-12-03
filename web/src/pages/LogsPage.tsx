@@ -14,6 +14,7 @@ export function LogsPage() {
   const [devices, setDevices] = useState<Device[]>([]);
   const [devicePK, setDevicePK] = useState('');
   const [level, setLevel] = useState('');
+  const [limit, setLimit] = useState('200');
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState<AutoRefreshMode>('off');
@@ -22,7 +23,7 @@ export function LogsPage() {
   const load = useCallback(async () => {
     setRefreshing(true);
     try {
-      const q = new URLSearchParams({ limit: '200' });
+      const q = new URLSearchParams({ limit });
       if (level) q.set('level', level);
       if (devicePK) q.set('device_id', devicePK);
       const [list, devs] = await Promise.all([api<LogRow[]>(`/logs?${q}`), api<Device[]>('/devices')]);
@@ -34,7 +35,7 @@ export function LogsPage() {
     } finally {
       setRefreshing(false);
     }
-  }, [devicePK, level]);
+  }, [devicePK, level, limit]);
 
   useEffect(() => {
     void load();
@@ -71,9 +72,16 @@ export function LogsPage() {
         </select>
         <select className="form-select form-select-sm" style={{ maxWidth: 160 }} value={level} onChange={(e) => setLevel(e.target.value)}>
           <option value="">{t('logs.allLevels')}</option>
-          {['debug', 'info', 'warn', 'error'].map((s) => (
+          {['trace', 'debug', 'info', 'warn', 'error', 'crit'].map((s) => (
             <option key={s} value={s}>
               {s}
+            </option>
+          ))}
+        </select>
+        <select className="form-select form-select-sm" style={{ width: 'auto' }} value={limit} onChange={(e) => setLimit(e.target.value)}>
+          {['200', '500', '1000'].map((n) => (
+            <option key={n} value={n}>
+              {n}
             </option>
           ))}
         </select>

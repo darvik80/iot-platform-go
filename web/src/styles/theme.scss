@@ -407,6 +407,8 @@ body {
 // ── Top bar & User Widget ─────────────────────────────────────────
 
 .top-bar {
+  position: relative;
+  z-index: 1030;
   background: rgba(20, 26, 34, 0.95);
   backdrop-filter: blur(8px);
   min-height: 52px;
@@ -473,6 +475,23 @@ body {
   border-color: var(--input-border-color);
   color: var(--input-color);
   border-radius: 0.4rem;
+}
+
+.input-group-text {
+  background: var(--panel);
+  border-color: var(--input-border-color);
+  color: var(--muted);
+}
+
+.btn-outline-secondary {
+  color: var(--body-color);
+  border-color: var(--border);
+  &:hover,
+  &:focus-visible {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: var(--muted);
+    color: #fff;
+  }
 }
 
 .form-control:focus,

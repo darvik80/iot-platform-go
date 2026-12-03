@@ -14,7 +14,7 @@ func (l *Local) audit(action, entityType, entityID string, detail any) {
 		id := l.UserID
 		uid = &id
 	}
-	l.Plat.Audit(uid, "mcp", action, entityType, entityID, detail)
+	l.Plat.Audit(l.AccountID, uid, "mcp", action, entityType, entityID, detail)
 }
 
 func (l *Local) CreateDevice(_ context.Context, in services.DeviceInput) (any, error) {

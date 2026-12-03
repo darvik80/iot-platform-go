@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"cogitor-iot-platform/internal/config"
 	"cogitor-iot-platform/internal/protocol"
 )
 
@@ -172,6 +173,27 @@ func TestJsonValue(t *testing.T) {
 	// Nil
 	if got := jsonValue(nil); got != "null" {
 		t.Errorf("jsonValue(nil) = %q, want 'null'", got)
+	}
+}
+
+func TestAuditAndListAuditLogScoped(t *testing.T) {
+	p := newTestPlatform(t, config.Config{})
+	p.Audit(1, nil, "user", "create", "device", "esp.d1", map[string]any{"ok": true})
+
+	entries, err := p.ListAuditLog(1, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Action != "create" || entries[0].EntityID != "esp.d1" {
+		t.Fatalf("unexpected audit entries for account 1: %+v", entries)
+	}
+
+	other, err := p.ListAuditLog(2, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(other) != 0 {
+		t.Fatalf("account 2 must not see account 1 audit entries, got %d", len(other))
 	}
 }
 

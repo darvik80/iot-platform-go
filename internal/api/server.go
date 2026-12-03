@@ -529,7 +529,7 @@ func (s *Server) createProduct(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	uid := userFrom(r).ID
-	s.Plat.Audit(&uid, "user", "create", "product", pr.ProductID, pr)
+	s.Plat.Audit(accountFrom(r.Context()), &uid, "user", "create", "product", pr.ProductID, pr)
 	writeJSON(w, http.StatusCreated, pr)
 }
 
@@ -651,7 +651,7 @@ func (s *Server) createDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	uid := userFrom(r).ID
-	s.Plat.Audit(&uid, "user", "create", "device", d.ProductID+"."+d.DeviceID, map[string]any{"id": d.ID})
+	s.Plat.Audit(accountFrom(r.Context()), &uid, "user", "create", "device", d.ProductID+"."+d.DeviceID, map[string]any{"id": d.ID})
 	writeJSON(w, http.StatusCreated, map[string]any{"device": d, "credentials": creds})
 }
 
@@ -737,7 +737,7 @@ func (s *Server) rotateToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	uid := userFrom(r).ID
-	s.Plat.Audit(&uid, "user", "rotate_token", "device", strconv.FormatInt(id, 10), nil)
+	s.Plat.Audit(accountFrom(r.Context()), &uid, "user", "rotate_token", "device", strconv.FormatInt(id, 10), nil)
 	writeJSON(w, http.StatusOK, creds)
 }
 
@@ -833,7 +833,7 @@ func (s *Server) patchDesired(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	uid := userFrom(r).ID
-	s.Plat.Audit(&uid, "user", "set_desired", "device", strconv.FormatInt(id, 10), attrs)
+	s.Plat.Audit(accountFrom(r.Context()), &uid, "user", "set_desired", "device", strconv.FormatInt(id, 10), attrs)
 	writeJSON(w, http.StatusOK, attrs)
 }
 
@@ -856,7 +856,7 @@ func (s *Server) invokeRPC(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	uid := userFrom(r).ID
-	s.Plat.Audit(&uid, "user", "rpc", "device", strconv.FormatInt(id, 10), req)
+	s.Plat.Audit(accountFrom(r.Context()), &uid, "user", "rpc", "device", strconv.FormatInt(id, 10), req)
 	writeJSON(w, http.StatusOK, call)
 }
 
@@ -894,7 +894,7 @@ func (s *Server) startOTA(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	uid := userFrom(r).ID
-	s.Plat.Audit(&uid, "user", "ota", "device", strconv.FormatInt(id, 10), in)
+	s.Plat.Audit(accountFrom(r.Context()), &uid, "user", "ota", "device", strconv.FormatInt(id, 10), in)
 	writeJSON(w, http.StatusOK, job)
 }
 
@@ -922,7 +922,7 @@ func (s *Server) notifyFirmware(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	uid := userFrom(r).ID
-	s.Plat.Audit(&uid, "user", "ota_notify", "firmware", strconv.FormatInt(fwID, 10), in)
+	s.Plat.Audit(accountFrom(r.Context()), &uid, "user", "ota_notify", "firmware", strconv.FormatInt(fwID, 10), in)
 	writeJSON(w, http.StatusOK, out)
 }
 
