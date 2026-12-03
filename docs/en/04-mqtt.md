@@ -13,7 +13,7 @@ The platform process **is** the MQTT broker ([mochi-mqtt](https://github.com/moc
 | Password | access token (generated in the dashboard) |
 | Client ID | arbitrary; platform identifies the device by username |
 
-After CONNECT the platform resolves the device by username and verifies the token (SHA-256 stored in the database). ACL: in the full format a device may only publish under its own `iot/v1/{product_id}/{device_id}/up/…` and subscribe under its own `…/down/…`; short topics (`v1/…`) are allowed and bound to the device by the session username.
+After CONNECT the platform resolves the device by username and verifies the token (SHA-256 stored in the database). ACL: in the full format a device may only publish under its own `iot/v1/{product_id}/{device_id}/up/…` and subscribe under its own `…/down/…`; short topics (`v1/me/…`) are bound to the device by the session username. A device may publish only uplink kinds under `v1/me/…` (telemetry, status, events, attribute reports and requests, RPC responses, NTP, OTA progress and queries, logs), and may subscribe only to its own downlink topics: `v1/me/a/res`, `v1/me/a/upd`, `v1/me/r/req`, `v1/me/r/cres`, `v1/me/n/res`, `v1/me/o/upd`, `v1/me/o/can`. Wildcard subscriptions such as `v1/me/#` are denied, so firmware that relied on them must subscribe to each downlink topic it needs.
 
 These are the parameters of the native protocol (`short` / `full` styles). The **alink** and **ThingsBoard** dialects use different CONNECT parameters — see [Device styles (dialects)](#device-styles-dialects).
 

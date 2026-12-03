@@ -129,6 +129,14 @@ func (h *platHook) aclOK(user, topic string, write bool) bool {
 	if d == nil || !d.Enabled {
 		return false
 	}
+	if d.TopicStyle == protocol.StyleShort {
+		// Short topics are a shared tree: publish only uplink kinds, subscribe
+		// only to downlink roots (see protocol/acl.go).
+		if write {
+			return topicUnder(topic, protocol.FullUpRoot(d.ProductID, d.DeviceID)) || protocol.ShortPublishAllowed(topic)
+		}
+		return topicUnder(topic, protocol.FullDownRoot(d.ProductID, d.DeviceID)) || protocol.ShortSubscribeAllowed(topic)
+	}
 	dl := protocol.DialectFor(d.TopicStyle)
 	roots := dl.PublishRoots(d)
 	if !write {

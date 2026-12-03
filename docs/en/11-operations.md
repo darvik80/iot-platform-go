@@ -32,7 +32,7 @@ Full examples: `config.yml.example`, `.env.example`.
 | `DATA_DIR` | directory of the SQLite file (`./data` for Postgres) | Base directory for runtime data (firmware, etc.) |
 | `OTA_DIR` | `{DATA_DIR}/firmware` | Firmware storage directory |
 | `PUBLIC_BASE_URL` | `http://localhost:8080` | Public URL (OTA, email, OAuth) |
-| `JWT_SECRET` | — | JWT signing key. If unset or left at the dev default, the platform uses `settings.jwt_secret` from the DB, or generates a random one and stores it there (logged as a warning) |
+| `JWT_SECRET` | — | JWT signing key. If unset, the platform uses `settings.jwt_secret` from the DB, or generates a random one and stores it there (logged as a warning). If `JWT_SECRET` or `AUTH_JWT_SECRET` is **explicitly set to the public dev value**, the platform refuses to start |
 | `TIMEZONE` | `UTC` | Timezone for schedules and quiet hours |
 | `TELEMETRY_RETENTION_DAYS` | `30` | Auto-cleanup of old data |
 | `LOG_LEVEL` | `info` | Log level: `debug` \| `info` \| `warn` \| `error` |

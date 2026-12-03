@@ -162,6 +162,10 @@ func runSetupWizard(cfg config.Config, log *slog.Logger) (*db.DB, *services.Plat
 
 // ensureJWTSecret refuses to sign tokens with the publicly known dev secret.
 func ensureJWTSecret(database *db.DB, cfg *config.Config, log *slog.Logger) {
+	if config.DevJWTSecretConfigured() {
+		log.Error("JWT_SECRET is set to the public development value; refusing to start. Unset it (a secret is then generated and stored) or set a strong secret")
+		os.Exit(1)
+	}
 	src, err := services.EnsureJWTSecret(database, cfg)
 	if err != nil {
 		log.Error("jwt secret unavailable", "err", err)
