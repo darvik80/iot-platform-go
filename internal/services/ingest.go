@@ -327,10 +327,11 @@ func (p *Platform) SetDesired(d *models.Device, attrs map[string]any, publish bo
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	if _, ok := attrs["logsEnabled"]; ok {
-		_ = p.ReloadDeviceMaps()
-	} else if _, ok := attrs["logLevel"]; ok {
-		_ = p.ReloadDeviceMaps()
+	// The cached device carries collect_logs/log_level, so refresh it when they change.
+	_, logsChanged := attrs["logsEnabled"]
+	_, levelChanged := attrs["logLevel"]
+	if logsChanged || levelChanged {
+		p.refreshDeviceMap(d.ID)
 	}
 	if publish && (p.Pub != nil || p.CoAP != nil) {
 		b, _ := json.Marshal(attrs)
@@ -489,7 +490,7 @@ func (p *Platform) InvokeRPC(d *models.Device, req RPCRequest, wait bool) (*mode
 	case done := <-ch:
 		return &done, nil
 	case <-time.After(timeout):
-		_, _ = p.DB.Exec(`UPDATE rpc_calls SET status='timeout', code=408, message='timeout', completed_at=? WHERE id=?`, db.NowMS(), pk)
+		p.execBestEffort(`UPDATE rpc_calls SET status='timeout', code=408, message='timeout', completed_at=? WHERE id=?`, db.NowMS(), pk)
 		call.Status = "timeout"
 		code := 408
 		call.Code = &code

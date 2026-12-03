@@ -146,7 +146,7 @@ func (p *Platform) AcceptInvitation(token string, userID int64) (*models.Account
 		return nil, errors.New("invitation no longer pending")
 	}
 	if inv.ExpiresAt < now {
-		_, _ = p.DB.Exec(`UPDATE account_invitations SET status='expired', updated_at=? WHERE id=?`, now, inv.ID)
+		p.execBestEffort(`UPDATE account_invitations SET status='expired', updated_at=? WHERE id=?`, now, inv.ID)
 		return nil, errors.New("invitation expired")
 	}
 
@@ -176,7 +176,7 @@ func (p *Platform) AcceptInvitation(token string, userID int64) (*models.Account
 	}
 
 	// Mark invitation accepted
-	_, _ = p.DB.Exec(`UPDATE account_invitations SET status='accepted', updated_at=? WHERE id=?`, now, inv.ID)
+	p.execBestEffort(`UPDATE account_invitations SET status='accepted', updated_at=? WHERE id=?`, now, inv.ID)
 
 	return &models.AccountMembership{
 		UserID:    userID,
@@ -238,7 +238,7 @@ func (p *Platform) RegisterInvitedUser(token string, in InviteRegisterInput) (*m
 	}
 	now := db.NowMS()
 	if inv.ExpiresAt < now {
-		_, _ = p.DB.Exec(`UPDATE account_invitations SET status='expired', updated_at=? WHERE id=?`, now, inv.ID)
+		p.execBestEffort(`UPDATE account_invitations SET status='expired', updated_at=? WHERE id=?`, now, inv.ID)
 		return nil, "", errors.New("invitation expired")
 	}
 

@@ -50,7 +50,7 @@ func (c *capturePub) wait(t *testing.T) downMsg {
 	select {
 	case m := <-c.ch:
 		return m
-	case <-time.After(2 * time.Second):
+	case <-time.After(5 * time.Second): // generous: the full suite runs in parallel on slow disks
 		t.Fatal("no downlink arrived")
 		return downMsg{}
 	}

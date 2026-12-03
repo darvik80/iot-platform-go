@@ -243,7 +243,7 @@ func (p *Platform) CreateDevice(accountID int64, in DeviceInput) (*models.Device
 			p.Log.Warn("failed to insert device credential history", "device_id", id, "err", err)
 		}
 	}
-	_ = p.ReloadDeviceMaps()
+	p.refreshDeviceMap(id)
 	d, err := p.GetDevice(id)
 	if err != nil {
 		return nil, nil, err
@@ -303,7 +303,7 @@ func (p *Platform) RotateDeviceToken(id int64) (*models.DeviceCredentials, error
 			p.Log.Warn("failed to insert device credential history", "device_id", id, "err", err)
 		}
 	}
-	_ = p.ReloadDeviceMaps()
+	p.refreshDeviceMap(id)
 	if p.Log != nil {
 		args := []any{"product", d.ProductID, "device", d.DeviceID, "style", d.TopicStyle}
 		if !dl.UsesSecret() {
@@ -377,11 +377,11 @@ func (p *Platform) UpdateDevice(id int64, in DeviceInput) (*models.Device, error
 			p.MQTT.DropDevice(id)
 		}
 		if protocol.DialectFor(newStyle).UsesSecret() {
-			_, _ = p.DB.Exec(`UPDATE devices SET topic_style=?, access_token_hash=NULL, token_prefix='', updated_at=? WHERE id=?`, newStyle, db.NowMS(), id)
+			p.execBestEffort(`UPDATE devices SET topic_style=?, access_token_hash=NULL, token_prefix='', updated_at=? WHERE id=?`, newStyle, db.NowMS(), id)
 			now := db.NowMS()
-			_, _ = p.DB.Exec(`UPDATE device_credentials SET revoked_at=? WHERE device_pk=? AND revoked_at IS NULL`, now, id)
+			p.execBestEffort(`UPDATE device_credentials SET revoked_at=? WHERE device_pk=? AND revoked_at IS NULL`, now, id)
 		} else {
-			_, _ = p.DB.Exec(`UPDATE devices SET topic_style=?, alink_secret=NULL, updated_at=? WHERE id=?`, newStyle, db.NowMS(), id)
+			p.execBestEffort(`UPDATE devices SET topic_style=?, alink_secret=NULL, updated_at=? WHERE id=?`, newStyle, db.NowMS(), id)
 		}
 	}
 	if protocol.DialectFor(newStyle).UsesSecret() && secret != "" {
@@ -394,7 +394,7 @@ func (p *Platform) UpdateDevice(id int64, in DeviceInput) (*models.Device, error
 		p.syncLogDesired(d)
 	}
 	if styleChanged || secret != "" || collectLogsChanged || logLevelChanged {
-		_ = p.ReloadDeviceMaps()
+		p.refreshDeviceMap(id)
 	}
 	return p.GetDevice(id)
 }
@@ -419,7 +419,7 @@ func (p *Platform) SetDeviceEnabled(id int64, enabled bool) error {
 	if err != nil {
 		return err
 	}
-	_ = p.ReloadDeviceMaps()
+	p.refreshDeviceMap(id)
 	return nil
 }
 
@@ -441,7 +441,7 @@ func (p *Platform) DeleteDevice(id int64) error {
 	if n == 0 {
 		return errors.New("not found")
 	}
-	_ = p.ReloadDeviceMaps()
+	p.refreshDeviceMap(id)
 	return nil
 }
 
@@ -519,7 +519,7 @@ func (p *Platform) MarkOnlineVia(d *models.Device, transport string) {
 		transport = "mqtt"
 	}
 	now := db.NowMS()
-	_, _ = p.DB.Exec(`UPDATE devices SET status='online', last_seen_at=?, updated_at=? WHERE id=?`, now, now, d.ID)
+	p.execBestEffort(`UPDATE devices SET status='online', last_seen_at=?, updated_at=? WHERE id=?`, now, now, d.ID)
 	d.Status = "online"
 	d.LastSeenAt = &now
 	p.emit(d.AccountID, "device.status", map[string]any{"id": d.ID, "product_id": d.ProductID, "device_id": d.DeviceID, "status": "online", "transport": transport, "ts": now})
@@ -537,7 +537,7 @@ func (p *Platform) MarkOffline(d *models.Device, reason string) {
 		return
 	}
 	now := db.NowMS()
-	_, _ = p.DB.Exec(`UPDATE devices SET status='offline', updated_at=? WHERE id=?`, now, d.ID)
+	p.execBestEffort(`UPDATE devices SET status='offline', updated_at=? WHERE id=?`, now, d.ID)
 	d.Status = "offline"
 	p.emit(d.AccountID, "device.status", map[string]any{"id": d.ID, "product_id": d.ProductID, "device_id": d.DeviceID, "status": "offline", "reason": reason, "ts": now})
 	p.publishRules(d.AccountSlug, d.ProductID, d.DeviceID, protocol.BusStatus, map[string]any{"ts": now, "product_id": d.ProductID, "device_id": d.DeviceID, "online": false, "reason": reason})
@@ -558,7 +558,7 @@ func (p *Platform) RememberMQTTPeer(d *models.Device, remote string) {
 	}
 	d.LastIP = remote
 	now := db.NowMS()
-	_, _ = p.DB.Exec(`UPDATE devices SET last_ip=?, last_seen_at=?, updated_at=? WHERE id=?`, remote, now, now, d.ID)
+	p.execBestEffort(`UPDATE devices SET last_ip=?, last_seen_at=?, updated_at=? WHERE id=?`, remote, now, now, d.ID)
 }
 
 func (p *Platform) MQTTStatus() models.MQTTStatus {
@@ -601,7 +601,7 @@ func (p *Platform) MQTTClientByTokenPrefix(prefix string) *models.MQTTClient {
 
 func (p *Platform) TouchSeen(d *models.Device) {
 	now := db.NowMS()
-	_, _ = p.DB.Exec(`UPDATE devices SET last_seen_at=?, status='online', updated_at=? WHERE id=?`, now, now, d.ID)
+	p.execBestEffort(`UPDATE devices SET last_seen_at=?, status='online', updated_at=? WHERE id=?`, now, now, d.ID)
 }
 
 func (p *Platform) Overview(accountID int64) (models.Overview, error) {

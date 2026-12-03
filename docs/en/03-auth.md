@@ -164,3 +164,5 @@ Selected write actions are logged in the `audit_log` table: product and device c
 - `created_at` — timestamp
 
 Today every entry has `actor_kind = user`, including actions made with an API token. The values `platform_admin`, `api_token` and `setup` are reserved and not written yet.
+
+Failed sign-ins are recorded too: `login_failed` (wrong credentials or disabled account) and `login_blocked` (rate limit hit). Entity type is `auth`, the entity id is the login that was tried, and `detail` holds `identity`, `reason` and the client `ip`. The password is never stored. When the identity matches a known user, the entry is attributed to that user and their account; unknown identities are kept with no account (visible to platform administrators only).

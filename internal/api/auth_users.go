@@ -132,12 +132,14 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	key := loginKey(identity)
 	if s.limits.loginFailure.Blocked(key) {
+		s.Plat.RecordLoginAttempt("login_blocked", identity, "rate limited", r.RemoteAddr)
 		tooMany(w, s.limits.loginFailure.RetryAfter(key))
 		return
 	}
 	u, tok, err := s.Plat.Login(identity, in.Password)
 	if err != nil {
 		s.limits.loginFailure.Allow(key)
+		s.Plat.RecordLoginAttempt("login_failed", identity, err.Error(), r.RemoteAddr)
 		writeErr(w, http.StatusUnauthorized, err.Error())
 		return
 	}
