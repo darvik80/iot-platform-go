@@ -12,9 +12,12 @@ All notable changes to Cogitor IoT Platform are documented in this file.
 - **Device list**: server-side paging and sortable columns; filters for product, device group, status, transport, tag and last seen; bulk enable and disable; transport badges. `GET /api/v1/devices` accepts `limit`, `offset`, `sort`, `dir`, `group_id`, `transport`, `tag`, `stale_secs` and returns `X-Total-Count`.
 - **Audit log**: `from`/`to` range, free-text search (`q`), "load more" and CSV export of loaded rows. `GET /api/v1/audit-log` accepts `offset`, `user_id`, `from`, `to`, `q` and returns `X-Total-Count`.
 - **Failed sign-in auditing**: `login_failed` and `login_blocked` entries in the audit log. Passwords are never stored.
+- **Light theme**: switch between Dark, Light and Auto (system) in the user menu, or toggle Dark/Light from the top bar. Preference is persisted in `localStorage` without flash on reload.
 - **Docs**: CoAP connection section and Transport monitoring in the in-app documentation; CoAP diagnostics in the README; refreshed architecture diagram and dashboard screenshots.
 
 ### Changed
+- **Navigation**: sidebar items are grouped under visual section headings with icons (`Devices`, `Monitoring`, `Administration`); `Docs` moved to the top bar next to the theme toggle and user menu; page-header docs links were removed for consistency.
+- **Account page**: `Users` is merged into **Account** (`/settings/account`) with `Members`, `Invitations` and `Integrations` tabs, account info shown as summary cards above the tabs, `/users` redirecting to `/settings/account?tab=members`, and a direct Account link in the top-right user menu.
 - **Device page**: the MQTT and CoAP endpoint rows in the connection card are replaced by a link to Settings, which lists the broker, WebSocket, CoAP and DTLS endpoints. The CoAP observers list is no longer shown on the device page; it stays on Transport → CoAP.
 - **Settings**: the header shows platform, connectivity and sign-in settings as cards instead of a monospace dump.
 - **Events**: date-range filter, "load older" and a refresh that merges new rows instead of replacing the list.
@@ -27,6 +30,7 @@ All notable changes to Cogitor IoT Platform are documented in this file.
 - **Event and log scoping**: event and log account filters use each row's own `account_id`.
 
 ### Fixed
+- **Mobile layout**: fixed horizontal overflow across narrow viewports (`min-width: 0` on main flex column, responsive wrappers on all Docs, Device Groups, Device Detail and Setup tables, horizontally scrollable `.nav-tabs`, wrapping page headers and plugin rows, 2-up mobile filter selects, symmetric mobile avatar button).
 - **Audit log**: an empty filter result was returned as `null`, which crashed the Audit Log page when filtering by `login_blocked`. It now returns `[]`, and the client treats a non-array response as empty.
 - **Backend writes**: best-effort database writes log their failures instead of failing silently.
 - **Device lookups**: refreshing one device's broker and token mapping no longer rescans every device.

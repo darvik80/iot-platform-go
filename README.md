@@ -147,19 +147,18 @@ The dashboard is a React SPA embedded into the Go binary. It provides a dark-the
 | Page | What it shows |
 |------|---------------|
 | **Overview** | Online/offline/total device counts, MQTT status, recent events, active sessions |
-| **Transport** | Live MQTT and CoAP sessions, connected clients (device / Node-RED / service), real-time broker and CoAP event trails |
+| **Devices** | All registered devices with status, firmware version, last seen, transport badge, search, filters and bulk actions |
+| **Device Groups** | Logical groups of devices for filtering and organisation |
 | **Products** | Device archetypes — create products, define RPC methods, telemetry metrics, attributes |
-| **Devices** | All registered devices with status, firmware version, last seen. Search and filter. |
-| **Monitoring** | Account dashboards, chart wizard, threshold/no-data/offline alerts, Telegram/email channels and delivery history |
-| **Device Detail** | Connection info, telemetry metrics, desired attributes, OTA panel, plugins, RPC console, events |
-| **Events** | Device events filtered by severity, device, time range |
-| **Logs** | Device log messages from MQTT `v1/me/l` uplink |
 | **OTA** | Firmware management — upload `.bin`, register URLs, notify devices, Auto-OTA toggles, job tracking |
-| **Users** | (Admin) Account members and invitations, roles |
-| **Account** | (Admin) Account name/slug, catalog plugin policies |
+| **Monitoring** | Account dashboards, chart wizard, threshold/no-data/offline alerts, Telegram/email channels and delivery history |
+| **Transport** | Live MQTT and CoAP sessions, connected clients (device / Node-RED / service), real-time broker and CoAP event trails |
+| **Events & logs** | Device events and `v1/me/l` logs filtered by severity, device, and time range |
+| **Device Detail** | Connection info, telemetry metrics, desired attributes, OTA panel, plugins, RPC console, events |
+| **Account** | (Admin) Account summary, members, invitations, roles, and catalog plugin policies |
 | **Audit Log** | (Admin) Who changed what in the account |
-| **Docs** | Built-in quick reference |
 | **Settings** | Platform info, API tokens, external plugins (incl. Node-RED), integrations |
+| **Docs** | Built-in quick reference (in the top bar, next to the dark/light theme toggle and user menu) |
 
 ![Devices](docs/images/dashboard-devices.png)
 
