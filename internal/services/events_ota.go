@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -129,6 +130,23 @@ func (p *Platform) ListEvents(accountID int64, devicePK int64, severity string, 
 	return out, nil
 }
 
+// normalizeLogTS turns unsynced device clocks (0, uptime, pre-2020) into server
+// receive time and promotes Unix-seconds timestamps to milliseconds.
+func normalizeLogTS(ts, now int64) int64 {
+	const (
+		minValidSec = 1577836800    // 2020-01-01T00:00:00Z in seconds
+		maxValidSec = 10000000000   // year 2286 in seconds
+		minValidMS  = 1577836800000 // 2020-01-01T00:00:00Z in ms
+	)
+	if ts >= minValidSec && ts < maxValidSec {
+		return ts * 1000
+	}
+	if ts < minValidMS {
+		return now
+	}
+	return ts
+}
+
 func (p *Platform) StoreLogs(d *models.Device, payload []byte) error {
 	if d == nil {
 		return nil
@@ -169,16 +187,16 @@ func (p *Platform) StoreLogs(d *models.Device, payload []byte) error {
 	}
 	now := db.NowMS()
 	for _, it := range items {
-		if it.TS == 0 {
-			it.TS = now
-		}
+		it.TS = normalizeLogTS(it.TS, now)
 		var ctx *string
 		if it.Context != nil {
 			s := jsonValue(it.Context)
 			ctx = &s
 		}
-		_, _ = p.DB.Exec(`INSERT INTO device_logs(device_pk, account_id, level, module, code, message, context_json, ts, ingested_at) VALUES(?,?,?,?,?,?,?,?,?)`,
-			d.ID, d.AccountID, it.Level, it.Module, it.Code, it.Message, ctx, it.TS, now)
+		if _, err := p.DB.Exec(`INSERT INTO device_logs(device_pk, account_id, level, module, code, message, context_json, ts, ingested_at) VALUES(?,?,?,?,?,?,?,?,?)`,
+			d.ID, d.AccountID, it.Level, it.Module, it.Code, it.Message, ctx, it.TS, now); err != nil {
+			return fmt.Errorf("store device log: %w", err)
+		}
 		p.emit(d.AccountID, "log", map[string]any{"device_id": d.ID, "level": it.Level, "module": it.Module, "message": it.Message, "ts": it.TS})
 		p.publishRules(d.AccountSlug, d.ProductID, d.DeviceID, protocol.BusLog, map[string]any{
 			"ts": it.TS, "product_id": d.ProductID, "device_id": d.DeviceID,
@@ -212,7 +230,7 @@ func (p *Platform) ListLogs(accountID int64, devicePK int64, level string, from,
 		q += ` AND l.level=?`
 		args = append(args, level)
 	}
-	q += ` ORDER BY l.ts DESC LIMIT ?`
+	q += ` ORDER BY l.id DESC LIMIT ?`
 	args = append(args, limit)
 	rows, err := p.DB.Query(q, args...)
 	if err != nil {

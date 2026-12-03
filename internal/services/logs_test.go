@@ -65,3 +65,48 @@ func TestStoreLogsKeepsRepeatedLinesWithoutTS(t *testing.T) {
 		t.Fatalf("want 3 log lines without ts, got %d", len(logs))
 	}
 }
+
+// Device clocks may be uptime-relative: newest rows must still come first.
+func TestListLogsNewestFirstByInsertOrder(t *testing.T) {
+	p := newTestPlatform(t, config.Config{})
+	prod, err := p.CreateProduct(1, ProductInput{ProductID: "esp", Name: "ESP"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dev, _, err := p.CreateDevice(1, DeviceInput{ProductID: prod.ProductID, DeviceID: "dev3", Name: "Dev 3"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.StoreLogs(dev, []byte(`{"ts":1700000000000,"level":"info","message":"epoch"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.StoreLogs(dev, []byte(`{"ts":4200,"level":"info","message":"uptime"}`)); err != nil {
+		t.Fatal(err)
+	}
+	logs, err := p.ListLogs(1, dev.ID, "", 0, 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(logs) != 2 || logs[0].Message != "uptime" {
+		t.Fatalf("newest insert must come first, got %+v", logs)
+	}
+	if logs[0].TS < 1577836800000 {
+		t.Fatalf("unsynced uptime ts must be normalized to server time, got %d", logs[0].TS)
+	}
+}
+
+func TestNormalizeLogTS(t *testing.T) {
+	now := int64(1796270000000)
+	if got := normalizeLogTS(0, now); got != now {
+		t.Errorf("ts=0: got %d, want %d", got, now)
+	}
+	if got := normalizeLogTS(4200, now); got != now {
+		t.Errorf("uptime ts=4200: got %d, want %d", got, now)
+	}
+	if got := normalizeLogTS(1700000000, now); got != 1700000000000 {
+		t.Errorf("seconds ts: got %d, want 1700000000000", got)
+	}
+	if got := normalizeLogTS(1700000000123, now); got != 1700000000123 {
+		t.Errorf("ms ts: got %d, want 1700000000123", got)
+	}
+}

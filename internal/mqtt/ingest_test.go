@@ -193,7 +193,7 @@ func TestIngestShortLogs(t *testing.T) {
 	b, plat, alice, _ := newIngestBroker(t)
 
 	// logsEnabled is a device command, not a storage gate: device-sent logs are always kept.
-	b.handle("v1/me/l", []byte(`[{"ts":1,"level":"info","module":"wifi","code":"W1","message":"up","context":{"rssi":-60}}]`), "lamp.l1")
+	b.handle("v1/me/l", []byte(`[{"ts":1700000000000,"level":"info","module":"wifi","code":"W1","message":"up","context":{"rssi":-60}}]`), "lamp.l1")
 	logs, err := plat.ListLogs(0, alice.ID, "", 0, 0, 10)
 	if err != nil {
 		t.Fatal(err)
@@ -202,7 +202,7 @@ func TestIngestShortLogs(t *testing.T) {
 		t.Fatalf("want 1 log with logsEnabled=false, got %d", len(logs))
 	}
 	l := logs[0]
-	if l.Level != "info" || l.Module != "wifi" || l.Code != "W1" || l.Message != "up" || l.TS != 1 {
+	if l.Level != "info" || l.Module != "wifi" || l.Code != "W1" || l.Message != "up" || l.TS != 1700000000000 {
 		t.Errorf("log=%+v", l)
 	}
 	if l.ContextJSON == nil || !containsJSONKey(*l.ContextJSON, "rssi") {
