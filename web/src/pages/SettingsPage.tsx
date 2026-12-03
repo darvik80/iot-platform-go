@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
@@ -15,6 +15,20 @@ interface RegenResult {
   mqtt_host: string;
   mqtt_port: number;
   rules_bus: string;
+}
+
+function InfoItem({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="mb-2">
+      <div className="muted small">{label}</div>
+      <div>{children}</div>
+    </div>
+  );
+}
+
+function OnOff({ on }: { on: boolean }) {
+  const t = useT();
+  return <span className={on ? 'badge badge-online' : 'badge bg-secondary'}>{t(on ? 'settings.on' : 'settings.off')}</span>;
 }
 
 export function SettingsPage() {
@@ -52,35 +66,81 @@ export function SettingsPage() {
 
   return (
     <div>
-      <h1 className="h3 mb-3">{t('settings.title')}</h1>
-      <div className="panel mono small mb-4">
-        <div>Platform: {s.platform_name}</div>
-        <div>Retention: {s.telemetry_retention_days} days</div>
-        <div>RPC timeout: {s.rpc_default_timeout_ms} ms</div>
-        <div>
-          Broker: {s.broker_host}:{s.mqtt_port || 1883}
-          {s.mqtt_ws_url ? <> · WS {s.mqtt_ws_url}</> : null} · <Link to="/mqtt">MQTT monitor</Link>
+      <div className="d-flex flex-wrap align-items-baseline justify-content-between gap-2 mb-3">
+        <h1 className="h3 mb-0">{t('settings.title')}</h1>
+        {s.version && (
+          <span className="muted small mono">
+            v{s.version}
+            {s.commit && s.commit !== 'unknown' ? ` · ${s.commit}` : ''}
+          </span>
+        )}
+      </div>
+
+      <div className="row g-3 mb-4">
+        <div className="col-12 col-md-6 col-xl-4">
+          <section className="panel h-100 mb-0">
+            <h2 className="h6 text-uppercase muted mb-3">{t('settings.platform')}</h2>
+            <InfoItem label={t('settings.platformName')}>{s.platform_name || '—'}</InfoItem>
+            <InfoItem label={t('settings.publicUrl')}>
+              <span className="mono small text-break">{s.public_base_url || '—'}</span>
+            </InfoItem>
+            <InfoItem label={t('settings.timezone')}>{s.timezone || 'UTC'}</InfoItem>
+            <InfoItem label={t('settings.retention')}>
+              {s.telemetry_retention_days} {t('settings.daysUnit')}
+            </InfoItem>
+            <InfoItem label={t('settings.rpcTimeout')}>{s.rpc_default_timeout_ms} ms</InfoItem>
+          </section>
         </div>
-        {s.coap_enabled && (
-          <div>
-            CoAP: {s.coap_port ? `coap://${s.broker_host}:${s.coap_port}` : 'disabled'}
-            {s.coap_dtls_port ? <> · DTLS coaps://{s.broker_host}:{s.coap_dtls_port}</> : null} · <Link to="/coap">CoAP monitor</Link>
-          </div>
-        )}
-        <div>Rules bus: {String(s.rules_bus_enabled)}</div>
-        <div className="mt-2">Public URL: {s.public_base_url || '—'}</div>
-        <div>Timezone: {s.timezone || 'UTC'}</div>
-        <div>Registration: {String(s.register_enabled)}</div>
-        <div>Email verify: {String(s.require_email_verify)}</div>
-        <div>Google OAuth: {String(s.google_enabled)}</div>
-        {(s.version || s.commit) && (
-          <div className="mt-2 border-top border-secondary pt-2">
-            {s.version && <span>Version: v{s.version}</span>}
-            {s.commit && s.commit !== 'unknown' && (
-              <span className="ms-2">Commit: {s.commit}</span>
+
+        <div className="col-12 col-md-6 col-xl-4">
+          <section className="panel h-100 mb-0">
+            <h2 className="h6 text-uppercase muted mb-3">{t('settings.connectivity')}</h2>
+            <InfoItem label={t('settings.mqttBroker')}>
+              <span className="mono small text-break">{s.broker_host}:{s.mqtt_port || 1883}</span>
+            </InfoItem>
+            {s.mqtt_ws_url ? (
+              <InfoItem label={t('settings.websocket')}>
+                <span className="mono small text-break">{s.mqtt_ws_url}</span>
+              </InfoItem>
+            ) : null}
+            {s.coap_enabled && (
+              <InfoItem label={t('settings.coap')}>
+                <span className="mono small text-break">
+                  {s.coap_port ? `coap://${s.broker_host}:${s.coap_port}` : t('settings.coapDisabled')}
+                </span>
+              </InfoItem>
             )}
-          </div>
-        )}
+            {s.coap_enabled && s.coap_dtls_port ? (
+              <InfoItem label={t('settings.dtls')}>
+                <span className="mono small text-break">coaps://{s.broker_host}:{s.coap_dtls_port}</span>
+              </InfoItem>
+            ) : null}
+            <InfoItem label={t('settings.rulesBus')}>
+              <OnOff on={!!s.rules_bus_enabled} />
+            </InfoItem>
+            <div className="d-flex flex-wrap gap-2 mt-3">
+              <Link to="/mqtt" className="btn btn-outline-secondary btn-sm">{t('settings.mqttMonitor')}</Link>
+              {s.coap_enabled && (
+                <Link to="/coap" className="btn btn-outline-secondary btn-sm">{t('settings.coapMonitor')}</Link>
+              )}
+            </div>
+          </section>
+        </div>
+
+        <div className="col-12 col-md-6 col-xl-4">
+          <section className="panel h-100 mb-0">
+            <h2 className="h6 text-uppercase muted mb-3">{t('settings.access')}</h2>
+            <InfoItem label={t('settings.registration')}>
+              <OnOff on={!!s.register_enabled} />
+            </InfoItem>
+            <InfoItem label={t('settings.emailVerify')}>
+              <OnOff on={!!s.require_email_verify} />
+            </InfoItem>
+            <InfoItem label={t('settings.googleSignIn')}>
+              <OnOff on={!!s.google_enabled} />
+            </InfoItem>
+          </section>
+        </div>
       </div>
 
       <h2 className="h5 mb-2">{t('settings.apiTokens')}</h2>
