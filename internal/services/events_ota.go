@@ -130,7 +130,7 @@ func (p *Platform) ListEvents(accountID int64, devicePK int64, severity string, 
 }
 
 func (p *Platform) StoreLogs(d *models.Device, payload []byte) error {
-	if d == nil || !d.CollectLogs {
+	if d == nil {
 		return nil
 	}
 	var items []struct {

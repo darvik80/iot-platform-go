@@ -192,29 +192,14 @@ func TestIngestShortEvent(t *testing.T) {
 func TestIngestShortLogs(t *testing.T) {
 	b, plat, alice, _ := newIngestBroker(t)
 
-	// Disabled by default: logs must be ignored.
+	// logsEnabled is a device command, not a storage gate: device-sent logs are always kept.
 	b.handle("v1/me/l", []byte(`[{"ts":1,"level":"info","module":"wifi","code":"W1","message":"up","context":{"rssi":-60}}]`), "lamp.l1")
 	logs, err := plat.ListLogs(0, alice.ID, "", 0, 0, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(logs) != 0 {
-		t.Fatalf("want 0 logs while collect_logs=false, got %d", len(logs))
-	}
-
-	on := true
-	if _, err := plat.UpdateDevice(alice.ID, services.DeviceInput{Name: alice.Name, Description: alice.Description, CollectLogs: &on}); err != nil {
-		t.Fatal(err)
-	}
-
-	b.handle("v1/me/l", []byte(`[{"ts":1,"level":"info","module":"wifi","code":"W1","message":"up","context":{"rssi":-60}}]`), "lamp.l1")
-
-	logs, err = plat.ListLogs(0, alice.ID, "", 0, 0, 10)
-	if err != nil {
-		t.Fatal(err)
-	}
 	if len(logs) != 1 {
-		t.Fatalf("want 1 log, got %d", len(logs))
+		t.Fatalf("want 1 log with logsEnabled=false, got %d", len(logs))
 	}
 	l := logs[0]
 	if l.Level != "info" || l.Module != "wifi" || l.Code != "W1" || l.Message != "up" || l.TS != 1 {
@@ -222,6 +207,22 @@ func TestIngestShortLogs(t *testing.T) {
 	}
 	if l.ContextJSON == nil || !containsJSONKey(*l.ContextJSON, "rssi") {
 		t.Errorf("context=%+v", l.ContextJSON)
+	}
+}
+
+func TestIngestShortLogsSetsLogsEnabledDesired(t *testing.T) {
+	_, plat, alice, _ := newIngestBroker(t)
+
+	on := true
+	if _, err := plat.UpdateDevice(alice.ID, services.DeviceInput{Name: alice.Name, Description: alice.Description, CollectLogs: &on}); err != nil {
+		t.Fatal(err)
+	}
+	dev, err := plat.GetDevice(alice.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !dev.CollectLogs {
+		t.Fatal("logsEnabled desired should be reflected on the device")
 	}
 }
 
