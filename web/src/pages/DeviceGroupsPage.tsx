@@ -1,5 +1,4 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { useT } from '../i18n/I18nContext';
 import { api } from '../api/client';
@@ -91,9 +90,6 @@ function AccountDeviceGroups() {
     <div className="d-flex align-items-start justify-content-between gap-3 mb-3">
       <div>
         <h1 className="h3 mb-1">{t('nav.deviceGroups')}</h1>
-        <p className="muted small mb-0">
-          <Link to="/docs#device-groups">{t('docs.title')}</Link>
-        </p>
       </div>
       <button type="button" className="btn btn-primary" onClick={() => setCreating(true)} disabled={creating}>
         {t('deviceGroups.create')}
