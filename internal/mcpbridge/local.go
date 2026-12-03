@@ -62,17 +62,98 @@ func (l *Local) GetDevice(_ context.Context, id int64) (any, error) {
 	return map[string]any{
 		"device": d, "product": product, "reported": reported, "desired": desired,
 		"latest_telemetry": latest, "recent_events": events,
-		"connection": map[string]any{
-			"client_id":    d.ProductID + "." + d.DeviceID,
-			"username":     d.ProductID + "." + d.DeviceID,
-			"broker_host":  l.Plat.Cfg.Platform.BrokerHostPublic,
-			"broker_port":  l.Plat.Cfg.MQTT.PublicPort(),
-			"topic_style":  d.TopicStyle,
-			"token_prefix": d.TokenPrefix,
-			"note":         "MQTT username = product.device; password = access token (shown only at create/rotate)",
-			"mqtt_session": l.Plat.MQTTClientByUser(d.ProductID + "." + d.DeviceID),
-		},
+		// Same connection block as the HTTP API: MQTT identity and session,
+		// CoAP ports and session, transport-aware note.
+		"connection": l.Plat.DeviceConnectionInfo(d),
 	}, nil
+}
+
+func (l *Local) CoAPStatus(_ context.Context) (any, error) {
+	return l.Plat.CoAPStatusScoped(l.AccountID), nil
+}
+
+func (l *Local) ListEvents(_ context.Context, devicePK int64, severity string, limit int) (any, error) {
+	if devicePK > 0 {
+		if _, err := l.device(devicePK); err != nil {
+			return nil, err
+		}
+	}
+	list, err := l.Plat.ListEvents(l.AccountID, devicePK, severity, 0, 0, limit)
+	if err != nil {
+		return nil, err
+	}
+	return list, nil
+}
+
+func (l *Local) ListLogs(_ context.Context, devicePK int64, level string, limit int) (any, error) {
+	if devicePK > 0 {
+		if _, err := l.device(devicePK); err != nil {
+			return nil, err
+		}
+	}
+	list, err := l.Plat.ListLogs(l.AccountID, devicePK, level, 0, 0, limit)
+	if err != nil {
+		return nil, err
+	}
+	return list, nil
+}
+
+func (l *Local) ListFirmware(_ context.Context, productID string) (any, error) {
+	list, err := l.Plat.ListFirmware(l.AccountID, productID)
+	if err != nil {
+		return nil, err
+	}
+	return list, nil
+}
+
+func (l *Local) StartOTA(_ context.Context, devicePK, firmwareID int64, force bool) (any, error) {
+	if err := l.requireWrite(); err != nil {
+		return nil, err
+	}
+	d, err := l.device(devicePK)
+	if err != nil {
+		return nil, err
+	}
+	if !l.Plat.FirmwareInAccount(l.AccountID, firmwareID) {
+		return nil, errNotFound
+	}
+	job, err := l.Plat.StartOTAJob(d.ID, firmwareID, force)
+	if err != nil {
+		return nil, err
+	}
+	l.audit("ota", "device", d.ProductID+"."+d.DeviceID, map[string]any{"firmware_id": firmwareID, "force": force})
+	return job, nil
+}
+
+func (l *Local) ListOTAJobs(_ context.Context, devicePK int64) (any, error) {
+	if devicePK > 0 {
+		if _, err := l.device(devicePK); err != nil {
+			return nil, err
+		}
+	}
+	list, err := l.Plat.ListOTAJobs(l.AccountID, devicePK)
+	if err != nil {
+		return nil, err
+	}
+	return list, nil
+}
+
+func (l *Local) CancelOTA(_ context.Context, devicePK int64, module, reason string) error {
+	if err := l.requireWrite(); err != nil {
+		return err
+	}
+	d, err := l.device(devicePK)
+	if err != nil {
+		return err
+	}
+	if reason == "" {
+		reason = "cancelled by operator"
+	}
+	if err := l.Plat.CancelOTA(d, module, reason); err != nil {
+		return err
+	}
+	l.audit("ota_cancel", "device", d.ProductID+"."+d.DeviceID, map[string]any{"module": module, "reason": reason})
+	return nil
 }
 
 func (l *Local) FindDeviceID(_ context.Context, productID, deviceID string) (int64, error) {

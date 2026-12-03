@@ -29,6 +29,11 @@ LLM → MCP tool call → platform → MQTT downlink → device
 | `list_device_methods` | RPC methods of the device's product (always includes built-in `rpc-list`) |
 | `get_telemetry` | Latest telemetry samples for the device |
 | `get_attributes` | Reported and desired attributes |
+| `get_coap_status` | CoAP listener state (UDP/DTLS), active CoAP devices (remote, observers, queued downlinks), recent CoAP events |
+| `list_events` | Device events, newest first. Filter by device (omit it for the whole account) and severity |
+| `list_logs` | Device debug logs, newest first. Filter by device and minimum level |
+| `list_firmware` | Registered firmware images (use `id` as `firmware_id` in `start_ota`) |
+| `list_ota_jobs` | OTA jobs with status and progress, newest first |
 
 ### Write
 
@@ -37,10 +42,12 @@ LLM → MCP tool call → platform → MQTT downlink → device
 | `invoke_rpc` | Call an RPC method on the device (via MQTT downlink). Specify `method` and `params` |
 | `reboot_device` | Quick device reboot (shortcut for `invoke_rpc` with `method=reboot`) |
 | `set_desired_attributes` | Push desired attributes to the device |
-| `create_device` | Register a device in a product. Returns the device and its credentials (shown once) |
+| `create_device` | Register a device in a product. Returns the device and its credentials (shown once), including a `dtls` block (PSK identity and key for `coaps://`) when CoAP is enabled |
 | `update_device` | Partial update: name, description, tags, topic style, alink secret, auto OTA. Omitted fields keep their value |
 | `set_device_enabled` | Enable or disable a device |
-| `rotate_device_token` | Issue new credentials and revoke the old ones (shown once) |
+| `rotate_device_token` | Issue new credentials and revoke the old ones (shown once), including a fresh `dtls` block |
+| `start_ota` | Start an OTA job with a registered firmware (`firmware_id`, optional `force`). Waits as pending while the device is offline |
+| `cancel_ota` | Cancel the active OTA job of a device (optional `module`, `reason`) |
 | `delete_device` | Delete a device and its history (irreversible) |
 | `create_product` | Create a product with RPC methods, metrics and attribute schema |
 | `update_product` | Partial update of name, description, topic style, auto OTA, methods, metrics, attributes |

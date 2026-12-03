@@ -19,7 +19,6 @@ import (
 	"cogitor-iot-platform/internal/mcpbridge"
 	"cogitor-iot-platform/internal/metrics"
 	"cogitor-iot-platform/internal/models"
-	"cogitor-iot-platform/internal/protocol"
 	"cogitor-iot-platform/internal/services"
 	"cogitor-iot-platform/internal/ws"
 
@@ -443,28 +442,11 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) coapStatus(w http.ResponseWriter, r *http.Request) {
-	st := s.Plat.CoAPStatus()
+	scope := accountFrom(r.Context())
 	if u := userFrom(r); u != nil && s.Plat.IsPlatformAdmin(u.ID) {
-		writeJSON(w, http.StatusOK, st)
-		return
+		scope = 0 // platform admins see every account
 	}
-	acc := accountFrom(r.Context())
-	clients := make([]models.CoAPClient, 0, len(st.Clients))
-	for _, c := range st.Clients {
-		if c.AccountID == acc {
-			clients = append(clients, c)
-		}
-	}
-	events := make([]models.CoAPEvent, 0, len(st.Events))
-	for _, e := range st.Events {
-		if e.AccountID == acc {
-			events = append(events, e)
-		}
-	}
-	st.Clients = clients
-	st.ClientCount = len(clients)
-	st.Events = events
-	writeJSON(w, http.StatusOK, st)
+	writeJSON(w, http.StatusOK, s.Plat.CoAPStatusScoped(scope))
 }
 
 func (s *Server) mqttStatus(w http.ResponseWriter, r *http.Request) {
@@ -693,42 +675,9 @@ func (s *Server) getDevice(w http.ResponseWriter, r *http.Request) {
 	latest, _ := s.Plat.LatestTelemetry(id)
 	events, _ := s.Plat.ListEvents(0, id, "", 0, 0, 20)
 	product, _ := s.Plat.GetProduct(d.ProductPK)
-	dl := protocol.DialectFor(d.TopicStyle)
-	username := dl.CredsUsername(d.ProductID, d.DeviceID, "")
-	note := dl.ConnectNote()
-	var session *models.MQTTClient
-	if username != "" {
-		session = s.Plat.MQTTClientByUser(username)
-	} else {
-		// ThingsBoard sessions connect with the raw token as the username.
-		session = s.Plat.MQTTClientByTokenPrefix(d.TokenPrefix)
-	}
-	var coapSession *models.CoAPClient
-	for _, cc := range s.Plat.CoAPStatus().Clients {
-		if cc.DevicePK == id {
-			cCopy := cc
-			coapSession = &cCopy
-			break
-		}
-	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"device": d, "product": product, "reported": reported, "desired": desired, "latest_telemetry": latest, "recent_events": events,
-		"connection": map[string]any{
-			"client_id":      username,
-			"username":       username,
-			"broker_host":    s.Plat.Cfg.Platform.BrokerHostPublic,
-			"broker_port":    s.Plat.Cfg.MQTT.PublicPort(),
-			"broker_ws_url":  s.Plat.Cfg.MQTT.WSPublicURL(s.Plat.Cfg.Platform.BrokerHostPublic),
-			"broker_ws_port": s.Plat.Cfg.MQTT.WSPublicPort(),
-			"coap_enabled":   s.Plat.Cfg.CoAP.Enabled,
-			"coap_port":      s.Plat.Cfg.CoAP.PublicUDPPort(),
-			"coap_dtls_port": s.Plat.Cfg.CoAP.PublicDTLSPortNum(),
-			"topic_style":    d.TopicStyle,
-			"token_prefix":   d.TokenPrefix,
-			"note":           note,
-			"mqtt_session":   session,
-			"coap_session":   coapSession,
-		},
+		"connection": s.Plat.DeviceConnectionInfo(d),
 	})
 }
 

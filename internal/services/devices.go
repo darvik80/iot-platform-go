@@ -486,6 +486,24 @@ func (p *Platform) deviceCreds(productID, deviceID, token, style string) *models
 		c.DeviceSecret = token
 	}
 	c.Snippet = dl.Snippet(productID, deviceID, host, token)
+	if p.Cfg.CoAP.Enabled && p.Cfg.CoAP.PublicDTLSPortNum() > 0 {
+		// The PSK must match what the CoAP DTLS server looks up: the alink
+		// secret when one exists, otherwise the SHA-256 of the access token
+		// (the value stored in devices.access_token_hash).
+		psk := auth.HashToken(token)
+		if dl.UsesSecret() {
+			psk = token
+		}
+		dtlsPort := p.Cfg.CoAP.PublicDTLSPortNum()
+		c.DTLS = &models.DTLSCredentials{
+			Host:     host,
+			Identity: productID + "." + deviceID,
+			PSK:      psk,
+			UDPPort:  p.Cfg.CoAP.PublicUDPPort(),
+			DTLSPort: dtlsPort,
+			URI:      fmt.Sprintf("coaps://%s:%d", host, dtlsPort),
+		}
+	}
 	return c
 }
 

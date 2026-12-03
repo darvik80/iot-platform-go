@@ -75,6 +75,19 @@ type DeviceCredentials struct {
 	TopicStyle   string           `json:"topic_style"`
 	Snippet      string           `json:"snippet"`
 	Provision    *DeviceProvision `json:"provision,omitempty"`
+	// DTLS is the CoAP-over-DTLS (PSK) identity for this device. Present only
+	// when CoAP is enabled; PSK is shown once, like the access token.
+	DTLS *DTLSCredentials `json:"dtls,omitempty"`
+}
+
+// DTLSCredentials are the pre-shared key credentials for coaps:// (CoAP over DTLS).
+type DTLSCredentials struct {
+	Host     string `json:"host"`
+	Identity string `json:"identity"`  // PSK identity = {product}.{device}
+	PSK      string `json:"psk"`       // pre-shared key: alink secret, or SHA-256 hex of the access token
+	UDPPort  int    `json:"udp_port"`  // plain CoAP (token in query)
+	DTLSPort int    `json:"dtls_port"` // CoAP over DTLS with PSK
+	URI      string `json:"uri"`       // coaps://host:dtls_port
 }
 
 type TelemetrySample struct {

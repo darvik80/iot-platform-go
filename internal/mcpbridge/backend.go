@@ -37,6 +37,18 @@ type Backend interface {
 	CreateProduct(ctx context.Context, in services.ProductInput) (any, error)
 	UpdateProduct(ctx context.Context, id int64, in ProductUpdate) (any, error)
 	DeleteProduct(ctx context.Context, id int64) error
+
+	// CoAPStatus is the CoAP listener state plus this account's CoAP sessions and events.
+	CoAPStatus(ctx context.Context) (any, error)
+	// ListEvents and ListLogs take devicePK 0 for all devices in the account.
+	ListEvents(ctx context.Context, devicePK int64, severity string, limit int) (any, error)
+	ListLogs(ctx context.Context, devicePK int64, level string, limit int) (any, error)
+
+	ListFirmware(ctx context.Context, productID string) (any, error)
+	StartOTA(ctx context.Context, devicePK, firmwareID int64, force bool) (any, error)
+	// ListOTAJobs takes devicePK 0 for all devices in the account.
+	ListOTAJobs(ctx context.Context, devicePK int64) (any, error)
+	CancelOTA(ctx context.Context, devicePK int64, module, reason string) error
 }
 
 // DeviceUpdate is a partial device update: nil fields are left unchanged.

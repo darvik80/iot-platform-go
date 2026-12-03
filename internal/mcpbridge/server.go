@@ -343,6 +343,8 @@ func NewServer(backend Backend) *mcp.Server {
 		return textOK(map[string]any{"deleted": true, "id": in.ID})
 	})
 
+	registerOpsTools(s, backend)
+	registerOTATools(s, backend)
 	registerConfigTools(s, backend)
 
 	return s
