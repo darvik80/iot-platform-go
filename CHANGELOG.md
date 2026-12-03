@@ -2,6 +2,41 @@
 
 All notable changes to Cogitor IoT Platform are documented in this file.
 
+## [1.12.0] - 2026-12-03
+
+### Added
+- **CoAP transport**: embedded CoAP server on UDP (`COAP_ADDR`, default `:5683`) and DTLS PSK (`COAP_DTLS_ADDR`, default `:5684`), with JSON and CBOR payloads. Devices post telemetry, attributes, events, logs, status, NTP and RPC replies; downlinks are pushed with Observe (RFC 7641) or fetched by polling for sleepy devices. Configuration: `COAP_ENABLED`, `COAP_IDLE_TIMEOUT_SEC`, `COAP_PUBLIC_PORT`, `COAP_DTLS_PUBLIC_PORT`. See [CoAP protocol](docs/en/18-coap.md).
+- **Transport page**: one navigation item with **MQTT** and **CoAP** tabs (`/transport?tab=mqtt|coap`). `/mqtt` and `/coap` redirect to the matching tab. The CoAP tab shows listener status, active devices and CoAP events.
+- **DTLS PSK credentials**: the credentials dialog, `create_device` and `rotate_device_token` (MCP) return a DTLS block (PSK identity, key, ports, `coaps` URI).
+- **MCP tools**: `get_coap_status`, `list_events`, `list_logs`, `list_firmware`, `start_ota`, `list_ota_jobs`, `cancel_ota`. All are account-scoped; write tools require operator or admin and are audited.
+- **Device list**: server-side paging and sortable columns; filters for product, device group, status, transport, tag and last seen; bulk enable and disable; transport badges. `GET /api/v1/devices` accepts `limit`, `offset`, `sort`, `dir`, `group_id`, `transport`, `tag`, `stale_secs` and returns `X-Total-Count`.
+- **Audit log**: `from`/`to` range, free-text search (`q`), "load more" and CSV export of loaded rows. `GET /api/v1/audit-log` accepts `offset`, `user_id`, `from`, `to`, `q` and returns `X-Total-Count`.
+- **Failed sign-in auditing**: `login_failed` and `login_blocked` entries in the audit log. Passwords are never stored.
+- **Docs**: CoAP connection section and Transport monitoring in the in-app documentation; CoAP diagnostics in the README; refreshed architecture diagram and dashboard screenshots.
+
+### Changed
+- **Device page**: the MQTT and CoAP endpoint rows in the connection card are replaced by a link to Settings, which lists the broker, WebSocket, CoAP and DTLS endpoints. The CoAP observers list is no longer shown on the device page; it stays on Transport → CoAP.
+- **Settings**: the header shows platform, connectivity and sign-in settings as cards instead of a monospace dump.
+- **Events**: date-range filter, "load older" and a refresh that merges new rows instead of replacing the list.
+- **Transport tabs**: both panels stay mounted and a hidden panel does not poll, so switching tabs no longer flashes empty values.
+- **Database**: migration `009_perf_indexes.sql` replaces the single device status index with `(product_pk, status)`, drops a redundant audit index and adds indexes for retention deletes, account feeds, monitoring ranges, credential history and OTA lookups.
+
+### Security
+- **MQTT device ACL**: short-topic style devices are limited to their own topics; the ACL is narrower than in 1.11.0.
+- **Dev JWT secret**: the platform refuses to start outside setup mode with the public development `JWT_SECRET` default. Set a real secret before upgrading.
+- **Event and log scoping**: event and log account filters use each row's own `account_id`.
+
+### Fixed
+- **Audit log**: an empty filter result was returned as `null`, which crashed the Audit Log page when filtering by `login_blocked`. It now returns `[]`, and the client treats a non-array response as empty.
+- **Backend writes**: best-effort database writes log their failures instead of failing silently.
+- **Device lookups**: refreshing one device's broker and token mapping no longer rescans every device.
+- **Tests**: temporary directory cleanup retries on Windows, where SQLite can keep files locked.
+
+### Upgrade notes
+- Set `JWT_SECRET` (or `AUTH_JWT_SECRET`) before starting 1.12.0; the platform will not start with the public development default.
+- CoAP is enabled by default: UDP `:5683` and DTLS `:5684` are opened. Restrict them with a firewall, or set `COAP_ENABLED=false`, if the platform should not accept CoAP.
+- Migration `009_perf_indexes.sql` runs on startup.
+
 ## [1.11.0] - 2026-12-03
 
 ### Added
