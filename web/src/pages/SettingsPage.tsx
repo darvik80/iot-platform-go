@@ -61,6 +61,12 @@ export function SettingsPage() {
           Broker: {s.broker_host}:{s.mqtt_port || 1883}
           {s.mqtt_ws_url ? <> · WS {s.mqtt_ws_url}</> : null} · <Link to="/mqtt">MQTT monitor</Link>
         </div>
+        {s.coap_enabled && (
+          <div>
+            CoAP: {s.coap_port ? `coap://${s.broker_host}:${s.coap_port}` : 'disabled'}
+            {s.coap_dtls_port ? <> · DTLS coaps://{s.broker_host}:{s.coap_dtls_port}</> : null}
+          </div>
+        )}
         <div>Rules bus: {String(s.rules_bus_enabled)}</div>
         <div className="mt-2">Public URL: {s.public_base_url || '—'}</div>
         <div>Timezone: {s.timezone || 'UTC'}</div>

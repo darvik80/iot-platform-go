@@ -332,7 +332,7 @@ func (p *Platform) SetDesired(d *models.Device, attrs map[string]any, publish bo
 	} else if _, ok := attrs["logLevel"]; ok {
 		_ = p.ReloadDeviceMaps()
 	}
-	if publish && p.Pub != nil {
+	if publish && (p.Pub != nil || p.CoAP != nil) {
 		b, _ := json.Marshal(attrs)
 		_ = p.publishDown(d, protocol.CapAttributes, protocol.OpUpdate, b)
 	}
@@ -464,7 +464,7 @@ func (p *Platform) InvokeRPC(d *models.Device, req RPCRequest, wait bool) (*mode
 	pk, _ := res.LastInsertId()
 	body := map[string]any{"id": rid, "method": req.Method, "params": req.Params}
 	b, _ := json.Marshal(body)
-	if p.Pub == nil {
+	if p.Pub == nil && p.CoAP == nil {
 		return nil, errors.New("mqtt not connected")
 	}
 	if err := p.publishDown(d, protocol.CapRPC, protocol.OpRequest, b); err != nil {

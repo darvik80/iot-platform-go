@@ -724,6 +724,7 @@ See [docs/README_en.md](docs/README_en.md) for the full index.
 | Diagrams | [14-diagrams.md](docs/en/14-diagrams.md) | [14-diagrams.md](docs/ru/14-diagrams.md) |
 | Multi-Account & Monitoring (single v1.x) | [16-multi-account.md](docs/en/16-multi-account.md) | [16-multi-account.md](docs/ru/16-multi-account.md) |
 | HA / Clustering (v2.x) | [17-ha-architecture.md](docs/en/17-ha-architecture.md) | [17-ha-architecture.md](docs/ru/17-ha-architecture.md) |
+| CoAP Protocol (RFC 7252) | [18-coap.md](docs/en/18-coap.md) | [18-coap.md](docs/ru/18-coap.md) |
 
 ---
 

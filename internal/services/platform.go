@@ -46,6 +46,13 @@ type MQTTSession interface {
 	Status() models.MQTTStatus
 }
 
+// DownlinkSink receives server-to-device downlinks for non-MQTT transports
+// (such as CoAP Observe + polling).
+type DownlinkSink interface {
+	DeliverDownlink(d *models.Device, capability, operation string, payload []byte) bool
+	DropDevice(devicePK int64)
+}
+
 // Hub delivers dashboard events. accountID 0 means platform-wide (platform admin only).
 type Hub interface {
 	Broadcast(accountID int64, event string, data any)
@@ -55,6 +62,7 @@ type Platform struct {
 	DB   *db.DB
 	Cfg  config.Config
 	MQTT MQTTSession
+	CoAP DownlinkSink
 	Pub  Publisher
 	Hub  Hub
 	Log  *slog.Logger
@@ -238,7 +246,14 @@ func (p *Platform) ObserveTopicStyle(d *models.Device, style string) {
 
 // publishDown sends a downlink to exactly one device (QoS 1, not retained).
 func (p *Platform) publishDown(d *models.Device, capability, operation string, payload []byte) error {
+	coapDelivered := false
+	if p.CoAP != nil {
+		coapDelivered = p.CoAP.DeliverDownlink(d, capability, operation, payload)
+	}
 	if p.Pub == nil {
+		if coapDelivered {
+			return nil
+		}
 		return errors.New("mqtt publisher not ready")
 	}
 	dl := protocol.DialectFor(d.TopicStyle)

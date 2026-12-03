@@ -282,6 +282,9 @@ func (p *Platform) RotateDeviceToken(id int64) (*models.DeviceCredentials, error
 	if p.MQTT != nil {
 		p.MQTT.DropDevice(id)
 	}
+	if p.CoAP != nil {
+		p.CoAP.DropDevice(id)
+	}
 	if dl.UsesSecret() {
 		if _, err := p.DB.Exec(`UPDATE devices SET alink_secret=?, updated_at=? WHERE id=?`, credential, now, id); err != nil {
 			return nil, err
@@ -409,6 +412,9 @@ func (p *Platform) SetDeviceEnabled(id int64, enabled bool) error {
 	if !enabled && p.MQTT != nil {
 		p.MQTT.DropDevice(id)
 	}
+	if !enabled && p.CoAP != nil {
+		p.CoAP.DropDevice(id)
+	}
 	_, err := p.DB.Exec(`UPDATE devices SET enabled=?, updated_at=? WHERE id=?`, v, db.NowMS(), id)
 	if err != nil {
 		return err
@@ -423,6 +429,9 @@ func (p *Platform) DeleteDevice(id int64) error {
 	}
 	if p.MQTT != nil {
 		p.MQTT.DropDevice(id)
+	}
+	if p.CoAP != nil {
+		p.CoAP.DropDevice(id)
 	}
 	res, err := p.DB.Exec(`DELETE FROM devices WHERE id=?`, id)
 	if err != nil {

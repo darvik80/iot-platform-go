@@ -53,6 +53,16 @@ type MQTTConfig struct {
 	PublicWSURL string
 }
 
+type CoAPConfig struct {
+	Enabled     bool
+	Addr        string // plain UDP, e.g. ":5683" (empty = disabled)
+	DTLSAddr    string // CoAPS over DTLS PSK, e.g. ":5684" (empty = disabled)
+	IdleTimeout time.Duration
+
+	PublicPort     int
+	PublicDTLSPort int
+}
+
 type AuthConfig struct {
 	JWTSecret string
 }
@@ -103,6 +113,7 @@ type Config struct {
 	HTTP      HTTPConfig
 	Metrics   MetricsConfig
 	MQTT      MQTTConfig
+	CoAP      CoAPConfig
 	Auth      AuthConfig
 	Email     EmailConfig
 	Register  RegisterConfig
@@ -200,6 +211,14 @@ func Load() Config {
 			PublicWSPort:  getenvInt("MQTT_WS_PUBLIC_PORT", 0),
 			PublicTLSPort: getenvInt("MQTT_TLS_PUBLIC_PORT", 0),
 			PublicWSURL:   strings.TrimSpace(getenv("MQTT_WS_PUBLIC_URL", "", "PLATFORM_MQTT_WS_PUBLIC_URL")),
+		},
+		CoAP: CoAPConfig{
+			Enabled:        getenvBool("COAP_ENABLED", true),
+			Addr:           getenv("COAP_ADDR", ":5683"),
+			DTLSAddr:       getenv("COAP_DTLS_ADDR", ":5684"),
+			IdleTimeout:    time.Duration(getenvInt("COAP_IDLE_TIMEOUT_SEC", 120)) * time.Second,
+			PublicPort:     getenvInt("COAP_PUBLIC_PORT", 0),
+			PublicDTLSPort: getenvInt("COAP_DTLS_PUBLIC_PORT", 0),
 		},
 		Auth: AuthConfig{
 			JWTSecret: getenv("JWT_SECRET", DevJWTSecret, "AUTH_JWT_SECRET"),
@@ -312,6 +331,26 @@ func (m MQTTConfig) PublicPort() int {
 		return m.PublicTCPPort
 	}
 	return parseListenPort(m.Addr, 1883)
+}
+
+func (c CoAPConfig) PublicUDPPort() int {
+	if !c.Enabled || strings.TrimSpace(c.Addr) == "" {
+		return 0
+	}
+	if c.PublicPort > 0 {
+		return c.PublicPort
+	}
+	return parseListenPort(c.Addr, 5683)
+}
+
+func (c CoAPConfig) PublicDTLSPortNum() int {
+	if !c.Enabled || strings.TrimSpace(c.DTLSAddr) == "" {
+		return 0
+	}
+	if c.PublicDTLSPort > 0 {
+		return c.PublicDTLSPort
+	}
+	return parseListenPort(c.DTLSAddr, 5684)
 }
 
 // PublicURL is mqtt://{BROKER_HOST_PUBLIC}:{MQTT_PORT}.

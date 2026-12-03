@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"cogitor-iot-platform/internal/api"
+	coapserver "cogitor-iot-platform/internal/coap"
 	"cogitor-iot-platform/internal/config"
 	"cogitor-iot-platform/internal/db"
 	"cogitor-iot-platform/internal/metrics"
@@ -226,6 +227,16 @@ func startPlatform(cfg config.Config, log *slog.Logger, database *db.DB, plat *s
 		log.Error("mqtt broker failed", "addr", cfg.MQTT.Addr, "err", err)
 		os.Exit(1)
 	}
+
+	var coapSrv *coapserver.Server
+	if cfg.CoAP.Enabled {
+		coapSrv = coapserver.New(cfg.CoAP, plat, log)
+		plat.CoAP = coapSrv
+		if err := coapSrv.Start(context.Background()); err != nil {
+			log.Error("coap server failed", "addr", cfg.CoAP.Addr, "dtls_addr", cfg.CoAP.DTLSAddr, "err", err)
+			os.Exit(1)
+		}
+	}
 	metrics.SetMQTTClientProvider(func() map[string]int {
 		out := map[string]int{}
 		for _, c := range brk.Status().Clients {
@@ -292,7 +303,10 @@ func startPlatform(cfg config.Config, log *slog.Logger, database *db.DB, plat *s
 	_ = httpServer.Shutdown(shutdownCtx)
 	_ = metricsServer.Shutdown(shutdownCtx)
 
-	// Close MQTT broker (disconnects all MQTT clients)
+	// Close MQTT broker and CoAP server
+	if coapSrv != nil {
+		coapSrv.Close()
+	}
 	brk.Close()
 	select {
 	case <-monitoringDone:

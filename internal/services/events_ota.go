@@ -805,7 +805,7 @@ func (p *Platform) PushOTA(d *models.Device, fw *models.OTAFirmware, force bool)
 		"sha256": fw.SHA256, "signMethod": fw.SignMethod, "sign": fw.Sign, "force": force,
 	}
 	b, _ := json.Marshal(body)
-	if p.Pub == nil {
+	if p.Pub == nil && p.CoAP == nil {
 		return errors.New("mqtt not connected")
 	}
 	return p.publishDown(d, protocol.CapOTA, protocol.OpUpdate, b)
@@ -820,7 +820,7 @@ func (p *Platform) CancelOTA(d *models.Device, module, reason string) error {
 	now := db.NowMS()
 	_, _ = p.DB.Exec(`UPDATE ota_jobs SET status='cancelled', step=-4, description=?, updated_at=? WHERE device_pk=? AND status IN ('pending','running')`,
 		reason, now, d.ID)
-	if p.Pub == nil {
+	if p.Pub == nil && p.CoAP == nil {
 		return errors.New("mqtt not connected")
 	}
 	return p.publishDown(d, protocol.CapOTA, protocol.OpCancel, b)
