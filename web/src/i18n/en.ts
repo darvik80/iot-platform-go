@@ -856,7 +856,7 @@ export const en: Record<string, string> = {
   'docs.deviceGroups.creating': 'Creating a Group',
   'docs.deviceGroups.creatingSteps': 'Go to Device Groups, click Create device group, choose a name and scope type. For product scope, select the product. For tag scope, enter the tag name.',
   'docs.deviceGroups.editing': 'Editing a Group',
-  'docs.deviceGroups.editingDescription': 'Click Edit on a group to change its name or description. The scope type cannot be changed after creation.',
+  'docs.deviceGroups.editingDescription': 'Click Edit on a group to change its name or description. The scope type cannot be changed after creation. Click the device count in the list to see which devices belong to the group.',
   'docs.deviceGroups.deleting': 'Deleting a Group',
   'docs.deviceGroups.deletingDescription': 'Click Delete and confirm. Deleting a group does not affect the devices — they remain in the account.',
   'docs.deviceGroups.tags': 'Device Tags',
@@ -876,6 +876,7 @@ export const en: Record<string, string> = {
   'deviceGroups.tag': 'Tag',
   'deviceGroups.devices': 'Devices',
   'deviceGroups.noDevices': 'No devices available',
+  'deviceGroups.noMembers': 'No devices in this group yet. Edit the group to add devices, or check the product and tag filter.',
   'deviceGroups.confirmDelete': 'Delete this device group?',
   'deviceGroups.empty': 'No device groups yet. Create a group to monitor multiple devices together.',
 };

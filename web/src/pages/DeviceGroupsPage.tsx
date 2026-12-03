@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { Fragment, useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { useT } from '../i18n/I18nContext';
 import { api } from '../api/client';
@@ -20,6 +21,8 @@ function AccountDeviceGroups() {
   const [creating, setCreating] = useState(false);
   const [devices, setDevices] = useState<Device[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+  const [members, setMembers] = useState<Record<number, number[]>>({});
+  const [expandedId, setExpandedId] = useState<number | null>(null);
 
   const loadGroups = async () => {
     if (!activeMembership) return;
@@ -31,9 +34,14 @@ function AccountDeviceGroups() {
         api<Device[]>('/devices'),
         api<Product[]>('/products'),
       ]);
+      const memberPairs = await Promise.all(groupsData.map(async g => {
+        const ids = await getDeviceGroupDevices(g.id).catch(() => [] as number[]);
+        return [g.id, ids] as const;
+      }));
       setGroups(groupsData);
       setDevices(devicesData);
       setProducts(productsData);
+      setMembers(Object.fromEntries(memberPairs));
     } catch (e) {
       setError(String(e));
     } finally {
@@ -104,24 +112,50 @@ function AccountDeviceGroups() {
           <tr>
             <th>{t('deviceGroups.name')}</th>
             <th>{t('deviceGroups.scopeType')}</th>
+            <th>{t('deviceGroups.devices')}</th>
             <th>{t('deviceGroups.description')}</th>
             <th></th>
           </tr>
         </thead>
         <tbody>
-          {groups.map(g => <tr key={g.id}>
-            <td><strong>{g.name}</strong></td>
-            <td><span className="badge text-bg-secondary">{t(`deviceGroups.scope.${g.scope_type}`)}</span></td>
-            <td className="muted small">{g.description}</td>
-            <td className="text-end">
-              <button type="button" className="btn btn-sm btn-outline-secondary me-2" onClick={() => setEditing(g)}>
-                {t('common.edit')}
-              </button>
-              <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => handleDelete(g.id)}>
-                {t('common.delete')}
-              </button>
-            </td>
-          </tr>)}
+          {groups.map(g => {
+            const ids = members[g.id] ?? [];
+            const open = expandedId === g.id;
+            return <Fragment key={g.id}>
+              <tr>
+                <td><strong>{g.name}</strong></td>
+                <td><span className="badge text-bg-secondary">{t(`deviceGroups.scope.${g.scope_type}`)}</span></td>
+                <td>
+                  <button type="button" className={`btn btn-sm ${open ? 'btn-primary' : 'btn-outline-primary'}`} onClick={() => setExpandedId(open ? null : g.id)} aria-expanded={open}>
+                    {ids.length}
+                  </button>
+                </td>
+                <td className="muted small">{g.description}</td>
+                <td className="text-end">
+                  <button type="button" className="btn btn-sm btn-outline-secondary me-2" onClick={() => setEditing(g)}>
+                    {t('common.edit')}
+                  </button>
+                  <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => handleDelete(g.id)}>
+                    {t('common.delete')}
+                  </button>
+                </td>
+              </tr>
+              {open && <tr>
+                <td colSpan={5} className="bg-transparent">
+                  {ids.length === 0
+                    ? <div className="muted small">{t('deviceGroups.noMembers')}</div>
+                    : <div className="d-flex flex-wrap gap-2">
+                      {ids.map(id => {
+                        const d = devices.find(x => x.id === id);
+                        return <Link key={id} to={`/devices/${id}`} className="badge text-bg-dark text-decoration-none py-2 px-3">
+                          {d ? (d.name || d.device_id) : `#${id}`}
+                        </Link>;
+                      })}
+                    </div>}
+                </td>
+              </tr>}
+            </Fragment>;
+          })}
         </tbody>
       </table>
     </div>}

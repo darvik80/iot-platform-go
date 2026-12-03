@@ -121,7 +121,7 @@ func (p *Platform) GetDeviceGroupMembers(accountID, groupID int64) ([]int64, err
 		return nil, err
 	}
 	if g.ScopeType != "manual" {
-		return p.ResolveScope(models.Scope{Type: models.ScopeType(g.ScopeType), GroupID: groupID})
+		return p.resolveGroupScope(accountID, g)
 	}
 	rows, err := p.DB.Query(`SELECT device_id FROM device_group_members WHERE group_id=? ORDER BY device_id`, groupID)
 	if err != nil {
@@ -138,6 +138,47 @@ func (p *Platform) GetDeviceGroupMembers(accountID, groupID int64) ([]int64, err
 	}
 	if ids == nil {
 		ids = []int64{}
+	}
+	return ids, rows.Err()
+}
+
+// resolveGroupScope returns the device IDs of a product- or tag-scoped group,
+// restricted to the group's account. Values come from the group's scope_filter.
+func (p *Platform) resolveGroupScope(accountID int64, g *models.DeviceGroup) ([]int64, error) {
+	var filter struct {
+		ProductID int64  `json:"product_id"`
+		Tag       string `json:"tag"`
+	}
+	if err := json.Unmarshal([]byte(g.ScopeFilter), &filter); err != nil {
+		return nil, fmt.Errorf("%w: invalid scope_filter JSON", ErrGroupInvalid)
+	}
+	var rows *sql.Rows
+	var err error
+	switch g.ScopeType {
+	case "product":
+		if filter.ProductID <= 0 {
+			return []int64{}, nil
+		}
+		rows, err = p.DB.Query(`SELECT d.id FROM devices d JOIN products pr ON pr.id=d.product_pk WHERE pr.id=? AND pr.account_id=? ORDER BY d.id`, filter.ProductID, accountID)
+	case "tag":
+		if filter.Tag == "" {
+			return []int64{}, nil
+		}
+		rows, err = p.DB.Query(`SELECT d.id FROM devices d JOIN products pr ON pr.id=d.product_pk WHERE pr.account_id=? AND EXISTS (SELECT 1 FROM json_each(d.tags) WHERE json_each.value=?) ORDER BY d.id`, accountID, filter.Tag)
+	default:
+		return nil, fmt.Errorf("unknown scope type: %s", g.ScopeType)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
 	}
 	return ids, rows.Err()
 }
