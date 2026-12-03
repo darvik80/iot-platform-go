@@ -37,8 +37,18 @@ LLM → MCP tool call → platform → MQTT downlink → device
 | `invoke_rpc` | Call an RPC method on the device (via MQTT downlink). Specify `method` and `params` |
 | `reboot_device` | Quick device reboot (shortcut for `invoke_rpc` with `method=reboot`) |
 | `set_desired_attributes` | Push desired attributes to the device |
+| `create_device` | Register a device in a product. Returns the device and its credentials (shown once) |
+| `update_device` | Partial update: name, description, tags, topic style, alink secret, auto OTA. Omitted fields keep their value |
+| `set_device_enabled` | Enable or disable a device |
+| `rotate_device_token` | Issue new credentials and revoke the old ones (shown once) |
+| `delete_device` | Delete a device and its history (irreversible) |
+| `create_product` | Create a product with RPC methods, metrics and attribute schema |
+| `update_product` | Partial update of name, description, topic style, auto OTA, methods, metrics, attributes |
+| `delete_product` | Delete a product (refused while it still has devices) |
+| `create_dashboard` / `update_dashboard` / `delete_dashboard` | Manage monitoring dashboards. Widget defaults are filled in server-side |
+| `list_dashboards` / `get_dashboard` / `list_device_metrics` | Read dashboards and the metrics available for a device |
 
-All write tools require **operator** or **admin** role on the token's user.
+All write tools require **operator** or **admin** role on the token's user. Every write is recorded in the audit log with actor kind `mcp` and the token's user.
 
 ### Device identification
 

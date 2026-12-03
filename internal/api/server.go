@@ -244,7 +244,11 @@ func (s *Server) Router() http.Handler {
 				}
 			}
 		}
-		return mcpbridge.NewServer(mcpbridge.NewLocal(s.Plat, role, accID, slug))
+		local := mcpbridge.NewLocal(s.Plat, role, accID, slug)
+		if c != nil {
+			local.UserID = c.UserID
+		}
+		return mcpbridge.NewServer(local)
 	}, &mcp.StreamableHTTPOptions{
 		Stateless: true,
 		// Behind a reverse proxy requests arrive from localhost with the public Host;

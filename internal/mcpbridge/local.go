@@ -19,6 +19,8 @@ type Local struct {
 	Role        models.Role
 	AccountID   int64
 	AccountSlug string
+	// UserID is the calling user, used to attribute MCP writes in the audit log.
+	UserID int64
 }
 
 func NewLocal(plat *services.Platform, role models.Role, accountID int64, accountSlug string) *Local {
