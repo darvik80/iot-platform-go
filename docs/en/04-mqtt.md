@@ -17,6 +17,12 @@ After CONNECT the platform resolves the device by username and verifies the toke
 
 These are the parameters of the native protocol (`short` / `full` styles). The **alink** and **ThingsBoard** dialects use different CONNECT parameters — see [Device styles (dialects)](#device-styles-dialects).
 
+#### Topic aliases
+
+A long topic name is so many wasted bytes over a constrained radio, so MQTT 5 lets a device send a number instead. The first PUBLISH with a new alias carries the alias together with the full topic name; later publishes on the same connection may carry the alias alone and leave the topic name empty. The platform answers CONNECT with `Topic Alias Maximum = MQTT_TOPIC_ALIAS_MAX` (default `10`, `0` turns aliases off), resolves the alias before the ACL check — an alias-only publish is allowed exactly where the same topic name would be — and uses aliases downstream too, for every device that asked for them.
+
+Alias mappings belong to a single connection. After a reconnect the table is empty and registration has to happen again, and a publish that names an alias this connection never registered ends the connection as a protocol violation.
+
 ---
 
 ## Addressing

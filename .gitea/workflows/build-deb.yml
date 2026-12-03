@@ -1,8 +1,10 @@
 name: Build & Deploy
 
 # Builds the .deb package, then runs independent downstream jobs:
-#   deploy-vds  — installs .deb on VDS via SSH (master only, re-runnable)
+#   deploy-vds  — installs .deb on VDS via SSH (master by default; any ref
+#                 via manual run with deploy_vds=true, for pre-merge tests)
 #   publish     — uploads .deb to cogitor-products package registry
+#                 (master and version tags only, so test runs never move "latest")
 #   release     — creates a Gitea Release (version tags only)
 #
 # Each job can be re-run independently from the Gitea Actions UI.
@@ -12,6 +14,11 @@ on:
     branches: ["master"]
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      deploy_vds:
+        description: "Install the built .deb on VDS (use for testing a non-master branch)"
+        type: boolean
+        default: false
 
 jobs:
   # ── 1. Build ────────────────────────────────────────────────────────
@@ -52,12 +59,12 @@ jobs:
           path: dist/${{ steps.version.outputs.deb }}
           retention-days: 30
 
-  # ── 2. Deploy to VDS (master only) ─────────────────────────────────
+  # ── 2. Deploy to VDS (master, or manual run with deploy_vds=true) ──
   deploy-vds:
     runs-on: ubuntu-latest
     name: Deploy to VDS
     needs: build
-    if: github.ref == 'refs/heads/master'
+    if: github.ref == 'refs/heads/master' || (github.event_name == 'workflow_dispatch' && inputs.deploy_vds)
     steps:
       - name: Download .deb
         uses: actions/download-artifact@v3
@@ -93,6 +100,7 @@ jobs:
     runs-on: ubuntu-latest
     name: Publish to cogitor-products
     needs: build
+    if: github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/v')
     steps:
       - name: Download .deb
         uses: actions/download-artifact@v3

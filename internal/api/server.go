@@ -128,6 +128,7 @@ func (s *Server) Router() http.Handler {
 			r.Get("/me", s.me)
 			r.Get("/me/accounts", s.listMyAccounts)
 			r.Post("/auth/switch-account", s.switchAccount)
+			r.Post("/auth/logout", s.logout)
 			r.Get("/me/tokens", s.listAPITokens)
 			r.Post("/me/tokens", s.createAPIToken)
 			r.Delete("/me/tokens/{id}", s.revokeAPIToken)
@@ -244,7 +245,11 @@ func (s *Server) Router() http.Handler {
 				}
 			}
 		}
-		return mcpbridge.NewServer(mcpbridge.NewLocal(s.Plat, role, accID, slug))
+		local := mcpbridge.NewLocal(s.Plat, role, accID, slug)
+		if c != nil {
+			local.UserID = c.UserID
+		}
+		return mcpbridge.NewServer(local)
 	}, &mcp.StreamableHTTPOptions{
 		Stateless: true,
 		// Behind a reverse proxy requests arrive from localhost with the public Host;
@@ -525,7 +530,7 @@ func (s *Server) createProduct(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	uid := userFrom(r).ID
-	s.Plat.Audit(&uid, "user", "create", "product", pr.ProductID, pr)
+	s.Plat.Audit(accountFrom(r.Context()), &uid, "user", "create", "product", pr.ProductID, pr)
 	writeJSON(w, http.StatusCreated, pr)
 }
 
@@ -647,7 +652,7 @@ func (s *Server) createDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	uid := userFrom(r).ID
-	s.Plat.Audit(&uid, "user", "create", "device", d.ProductID+"."+d.DeviceID, map[string]any{"id": d.ID})
+	s.Plat.Audit(accountFrom(r.Context()), &uid, "user", "create", "device", d.ProductID+"."+d.DeviceID, map[string]any{"id": d.ID})
 	writeJSON(w, http.StatusCreated, map[string]any{"device": d, "credentials": creds})
 }
 
@@ -733,7 +738,7 @@ func (s *Server) rotateToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	uid := userFrom(r).ID
-	s.Plat.Audit(&uid, "user", "rotate_token", "device", strconv.FormatInt(id, 10), nil)
+	s.Plat.Audit(accountFrom(r.Context()), &uid, "user", "rotate_token", "device", strconv.FormatInt(id, 10), nil)
 	writeJSON(w, http.StatusOK, creds)
 }
 
@@ -829,7 +834,7 @@ func (s *Server) patchDesired(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	uid := userFrom(r).ID
-	s.Plat.Audit(&uid, "user", "set_desired", "device", strconv.FormatInt(id, 10), attrs)
+	s.Plat.Audit(accountFrom(r.Context()), &uid, "user", "set_desired", "device", strconv.FormatInt(id, 10), attrs)
 	writeJSON(w, http.StatusOK, attrs)
 }
 
@@ -852,7 +857,7 @@ func (s *Server) invokeRPC(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	uid := userFrom(r).ID
-	s.Plat.Audit(&uid, "user", "rpc", "device", strconv.FormatInt(id, 10), req)
+	s.Plat.Audit(accountFrom(r.Context()), &uid, "user", "rpc", "device", strconv.FormatInt(id, 10), req)
 	writeJSON(w, http.StatusOK, call)
 }
 
@@ -890,7 +895,7 @@ func (s *Server) startOTA(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	uid := userFrom(r).ID
-	s.Plat.Audit(&uid, "user", "ota", "device", strconv.FormatInt(id, 10), in)
+	s.Plat.Audit(accountFrom(r.Context()), &uid, "user", "ota", "device", strconv.FormatInt(id, 10), in)
 	writeJSON(w, http.StatusOK, job)
 }
 
@@ -918,7 +923,7 @@ func (s *Server) notifyFirmware(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	uid := userFrom(r).ID
-	s.Plat.Audit(&uid, "user", "ota_notify", "firmware", strconv.FormatInt(fwID, 10), in)
+	s.Plat.Audit(accountFrom(r.Context()), &uid, "user", "ota_notify", "firmware", strconv.FormatInt(fwID, 10), in)
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -1067,7 +1072,12 @@ func (s *Server) listOTAJobs(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) listAuditLog(w http.ResponseWriter, r *http.Request) {
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	list, err := s.Plat.ListAuditLog(accountFrom(r.Context()), limit)
+	action := strings.TrimSpace(r.URL.Query().Get("action"))
+	entityType := strings.TrimSpace(r.URL.Query().Get("entity_type"))
+	if entityType == "" {
+		entityType = strings.TrimSpace(r.URL.Query().Get("type"))
+	}
+	list, err := s.Plat.ListAuditLog(accountFrom(r.Context()), action, entityType, limit)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return

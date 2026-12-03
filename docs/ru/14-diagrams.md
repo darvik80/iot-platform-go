@@ -12,7 +12,7 @@
 
 ```mermaid
 graph TB
-    subgraph Devices["ESP32 Устройства"]
+    subgraph Devices["MQTT-устройства"]
         ESP1["Датчик / Актуатор"]
         ESP2["LED Контроллер"]
         ESP3["Камера / Другое"]

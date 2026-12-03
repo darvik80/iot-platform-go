@@ -13,7 +13,7 @@ embedded components and external clients.
 
 ```mermaid
 graph TB
-    subgraph Devices["ESP32 Devices"]
+    subgraph Devices["MQTT Devices"]
         ESP1["Sensor / Actuator"]
         ESP2["LED Controller"]
         ESP3["Camera / Other"]

@@ -51,6 +51,28 @@ type DeviceInput struct {
 	TopicStyle  string   `json:"topic_style"`
 	AlinkSecret string   `json:"alink_secret"`
 	AutoOTA     *bool    `json:"auto_ota"`
+	CollectLogs *bool    `json:"collect_logs"`
+	LogLevel    *string  `json:"log_level"`
+}
+
+func validLogLevel(s string) bool {
+	switch s {
+	case "", "trace", "debug", "info", "warn", "crit":
+		return true
+	default:
+		return false
+	}
+}
+
+func (p *Platform) syncLogDesired(d *models.Device) {
+	if d == nil || !d.Enabled {
+		return
+	}
+	attrs := map[string]any{"logsEnabled": d.CollectLogs}
+	if d.LogLevel != "" {
+		attrs["logLevel"] = d.LogLevel
+	}
+	_ = p.SetDesired(d, attrs, true)
 }
 
 func (p *Platform) ListDevices(accountID int64, productID, status, q string) ([]models.Device, error) {
@@ -193,6 +215,13 @@ func (p *Platform) CreateDevice(accountID int64, in DeviceInput) (*models.Device
 
 	var res sql.Result
 	var hash, prefix string
+	logLevel := ""
+	if in.LogLevel != nil {
+		logLevel = strings.ToLower(strings.TrimSpace(*in.LogLevel))
+		if !validLogLevel(logLevel) {
+			return nil, nil, fmt.Errorf("invalid log_level %q (allowed: trace, debug, info, warn, crit)", logLevel)
+		}
+	}
 	if usesSecret {
 		res, err = p.DB.Exec(`INSERT INTO devices(product_pk, device_id, name, description, tags, status, topic_style, alink_secret, enabled, created_at, updated_at)
 			VALUES(?,?,?,?,?,?,'alink',?,1,?,?)`,
@@ -218,6 +247,17 @@ func (p *Platform) CreateDevice(accountID int64, in DeviceInput) (*models.Device
 	d, err := p.GetDevice(id)
 	if err != nil {
 		return nil, nil, err
+	}
+	if (in.CollectLogs != nil && *in.CollectLogs) || logLevel != "" {
+		attrs := map[string]any{"logsEnabled": in.CollectLogs != nil && *in.CollectLogs}
+		if logLevel != "" {
+			attrs["logLevel"] = logLevel
+		}
+		_ = p.SetDesired(d, attrs, false)
+		d, err = p.GetDevice(id)
+		if err != nil {
+			return nil, nil, err
+		}
 	}
 	creds := p.deviceCreds(in.ProductID, in.DeviceID, credential, style)
 	if p.Log != nil {
@@ -286,6 +326,22 @@ func (p *Platform) UpdateDevice(id int64, in DeviceInput) (*models.Device, error
 	if in.AutoOTA != nil {
 		d.AutoOTA = *in.AutoOTA
 	}
+	collectLogsChanged := false
+	if in.CollectLogs != nil && *in.CollectLogs != d.CollectLogs {
+		d.CollectLogs = *in.CollectLogs
+		collectLogsChanged = true
+	}
+	logLevelChanged := false
+	if in.LogLevel != nil {
+		lvl := strings.ToLower(strings.TrimSpace(*in.LogLevel))
+		if !validLogLevel(lvl) {
+			return nil, fmt.Errorf("invalid log_level %q (allowed: trace, debug, info, warn, crit)", lvl)
+		}
+		if lvl != d.LogLevel {
+			d.LogLevel = lvl
+			logLevelChanged = true
+		}
+	}
 	styleChanged := false
 	if in.TopicStyle != "" && in.TopicStyle != d.TopicStyle {
 		if !protocol.ValidStyle(in.TopicStyle) {
@@ -331,7 +387,10 @@ func (p *Platform) UpdateDevice(id int64, in DeviceInput) (*models.Device, error
 			return nil, err
 		}
 	}
-	if styleChanged || secret != "" {
+	if collectLogsChanged || logLevelChanged {
+		p.syncLogDesired(d)
+	}
+	if styleChanged || secret != "" || collectLogsChanged || logLevelChanged {
 		_ = p.ReloadDeviceMaps()
 	}
 	return p.GetDevice(id)
@@ -434,6 +493,9 @@ func (p *Platform) MarkOnline(d *models.Device) {
 	_ = p.RecordEvent(d, "", "status", "info", "online", "Device online", now, nil)
 	p.flushPendingOTA(d)
 	_ = p.maybeAutoOTA(d, d.FwVersion, "main")
+	if d.CollectLogs || d.LogLevel != "" {
+		p.syncLogDesired(d)
+	}
 }
 
 func (p *Platform) MarkOffline(d *models.Device, reason string) {

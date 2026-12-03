@@ -278,7 +278,7 @@ export function DocsPage() {
           </table>
           <h4>{t('docs.eventsLogs.deviceLogs')}</h4>
           <p>
-            {t('docs.eventsLogs.logsIntro')} <Link to="/logs">{t('docs.eventsLogs.openLogs')}</Link>{' '}
+            {t('docs.eventsLogs.logsIntro')} <Link to="/events">{t('docs.eventsLogs.openLogs')}</Link>{' '}
             {t('docs.eventsLogs.logLevel')} (<span className="mono">debug, info, warn, error</span>) {t('docs.eventsLogs.logModule')}
           </p>
         </>

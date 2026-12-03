@@ -90,7 +90,10 @@ func (p *Platform) SetHub(h Hub)                 { p.Hub = h }
 
 const deviceSelect = `SELECT d.id, d.product_pk, pr.product_id, d.device_id, d.name, d.description, d.tags,
 	       d.access_token_hash, d.token_prefix, d.status, d.last_seen_at, d.last_ip, d.fw_version,
-	       d.topic_style, d.alink_secret, COALESCE(d.auto_ota,1), d.enabled, COALESCE(pr.account_id,0), COALESCE(a.slug,''),
+	       d.topic_style, d.alink_secret, COALESCE(d.auto_ota,1),
+	       COALESCE((SELECT value_json FROM device_attributes_desired WHERE device_pk = d.id AND key = 'logsEnabled'), 'false'),
+	       COALESCE((SELECT value_json FROM device_attributes_desired WHERE device_pk = d.id AND key = 'logLevel'), ''),
+	       d.enabled, COALESCE(pr.account_id,0), COALESCE(a.slug,''),
 	       d.created_at, d.updated_at
 	FROM devices d JOIN products pr ON pr.id = d.product_pk LEFT JOIN accounts a ON a.id = pr.account_id`
 
@@ -294,15 +297,19 @@ func (p *Platform) SeenRecently(accountID, devicePK int64, capability string, pa
 	return false
 }
 
-func (p *Platform) Audit(userID *int64, actorKind, action, entityType, entityID string, detail any) {
+func (p *Platform) Audit(accountID int64, userID *int64, actorKind, action, entityType, entityID string, detail any) {
 	var dj *string
 	if detail != nil {
 		b, _ := json.Marshal(detail)
 		s := string(b)
 		dj = &s
 	}
-	if _, err := p.DB.Exec(`INSERT INTO audit_log(user_id, actor_kind, action, entity_type, entity_id, detail_json, created_at) VALUES(?,?,?,?,?,?,?)`,
-		userID, actorKind, action, entityType, entityID, dj, db.NowMS()); err != nil && p.Log != nil {
+	var acc any
+	if accountID > 0 {
+		acc = accountID
+	}
+	if _, err := p.DB.Exec(`INSERT INTO audit_log(account_id, user_id, actor_kind, action, entity_type, entity_id, detail_json, created_at) VALUES(?,?,?,?,?,?,?,?)`,
+		acc, userID, actorKind, action, entityType, entityID, dj, db.NowMS()); err != nil && p.Log != nil {
 		p.Log.Error("failed to insert audit log", "action", action, "err", err)
 	}
 }
@@ -320,19 +327,32 @@ type AuditEntry struct {
 	CreatedAt  int64   `json:"created_at"`
 }
 
-// ListAuditLog returns the most recent audit entries for the given account.
-func (p *Platform) ListAuditLog(accountID int64, limit int) ([]AuditEntry, error) {
+// ListAuditLog returns the most recent audit entries for the given account,
+// optionally filtered by action and/or entity_type.
+func (p *Platform) ListAuditLog(accountID int64, action, entityType string, limit int) ([]AuditEntry, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 100
 	}
 	q := `SELECT a.id, a.user_id, COALESCE(u.login,'') AS user_login, a.actor_kind, a.action, a.entity_type, a.entity_id, a.detail_json, a.created_at
 		FROM audit_log a LEFT JOIN users u ON u.id = a.user_id`
+	var conds []string
 	var args []any
 	if accountID > 0 {
-		q += ` WHERE a.account_id=?`
+		conds = append(conds, `a.account_id=?`)
 		args = append(args, accountID)
 	}
-	q += ` ORDER BY a.created_at DESC LIMIT ?`
+	if action != "" {
+		conds = append(conds, `a.action=?`)
+		args = append(args, action)
+	}
+	if entityType != "" {
+		conds = append(conds, `a.entity_type=?`)
+		args = append(args, entityType)
+	}
+	if len(conds) > 0 {
+		q += ` WHERE ` + strings.Join(conds, ` AND `)
+	}
+	q += ` ORDER BY a.created_at DESC, a.id DESC LIMIT ?`
 	args = append(args, limit)
 	rows, err := p.DB.Query(q, args...)
 	if err != nil {
@@ -444,8 +464,9 @@ func scanDevice(row interface{ Scan(dest ...any) error }) (*models.Device, error
 	var alinkSecret sql.NullString
 	var lastSeen sql.NullInt64
 	var enabled, autoOTA int
+	var logsEnabledJSON, logLevelJSON string
 	err := row.Scan(&d.ID, &d.ProductPK, &d.ProductID, &d.DeviceID, &d.Name, &d.Description, &tags,
-		&tokenHash, &d.TokenPrefix, &d.Status, &lastSeen, &d.LastIP, &d.FwVersion, &d.TopicStyle, &alinkSecret, &autoOTA, &enabled,
+		&tokenHash, &d.TokenPrefix, &d.Status, &lastSeen, &d.LastIP, &d.FwVersion, &d.TopicStyle, &alinkSecret, &autoOTA, &logsEnabledJSON, &logLevelJSON, &enabled,
 		&d.AccountID, &d.AccountSlug, &d.CreatedAt, &d.UpdatedAt)
 	if err != nil {
 		return nil, err
@@ -455,6 +476,13 @@ func scanDevice(row interface{ Scan(dest ...any) error }) (*models.Device, error
 	d.AlinkSecret = alinkSecret.String
 	d.LastSeenAt = nullInt64(lastSeen)
 	d.AutoOTA = autoOTA == 1
+	d.CollectLogs = logsEnabledJSON == "true"
+	if logLevelJSON != "" {
+		var lvl string
+		if json.Unmarshal([]byte(logLevelJSON), &lvl) == nil {
+			d.LogLevel = lvl
+		}
+	}
 	d.Enabled = enabled == 1
 	return &d, nil
 }

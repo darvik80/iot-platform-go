@@ -1,9 +1,14 @@
 package mcpbridge
 
-import "context"
+import (
+	"context"
+
+	"cogitor-iot-platform/internal/models"
+	"cogitor-iot-platform/internal/services"
+)
 
 // Backend is the platform surface used by MCP tools.
-// *Client talks over HTTP; *Local calls services in-process.
+// *Local calls services in-process, scoped to the caller's active account.
 type Backend interface {
 	Overview(ctx context.Context) (any, error)
 	ListDevices(ctx context.Context, productID, status, q string) (any, error)
@@ -15,4 +20,45 @@ type Backend interface {
 	LatestTelemetry(ctx context.Context, devicePK int64) (any, error)
 	GetAttributes(ctx context.Context, devicePK int64) (any, error)
 	SetDesired(ctx context.Context, devicePK int64, attrs map[string]any) (any, error)
+
+	ListDashboards(ctx context.Context) (any, error)
+	GetDashboard(ctx context.Context, id int64) (any, error)
+	ListMonitoringMetrics(ctx context.Context, devicePK int64) (any, error)
+	CreateDashboard(ctx context.Context, name string, widgets []models.MonitoringWidget) (any, error)
+	UpdateDashboard(ctx context.Context, id int64, name string, version int64, widgets []models.MonitoringWidget) (any, error)
+	DeleteDashboard(ctx context.Context, id int64) error
+
+	CreateDevice(ctx context.Context, in services.DeviceInput) (any, error)
+	UpdateDevice(ctx context.Context, id int64, in DeviceUpdate) (any, error)
+	DeleteDevice(ctx context.Context, id int64) error
+	SetDeviceEnabled(ctx context.Context, id int64, enabled bool) error
+	RotateDeviceToken(ctx context.Context, id int64) (any, error)
+
+	CreateProduct(ctx context.Context, in services.ProductInput) (any, error)
+	UpdateProduct(ctx context.Context, id int64, in ProductUpdate) (any, error)
+	DeleteProduct(ctx context.Context, id int64) error
+}
+
+// DeviceUpdate is a partial device update: nil fields are left unchanged.
+type DeviceUpdate struct {
+	Name        *string
+	Description *string
+	Tags        []string
+	TopicStyle  *string
+	AlinkSecret *string
+	AutoOTA     *bool
+	CollectLogs *bool
+	LogLevel    *string
+}
+
+// ProductUpdate is a partial product update: nil fields are left unchanged.
+// A nil slice keeps the current schema; an empty non-nil slice clears it.
+type ProductUpdate struct {
+	Name              *string
+	Description       *string
+	TopicStyleDefault *string
+	AutoOTA           *bool
+	Methods           []models.ProductMethod
+	Metrics           []models.ProductMetric
+	Attributes        []models.ProductAttribute
 }

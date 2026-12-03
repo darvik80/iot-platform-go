@@ -3,6 +3,7 @@ import { createWidget, MAX_WIDGETS, moveWidget, newWidgetID, type MonitoringDash
 import { useT } from '../../i18n/I18nContext';
 import type { Device } from '../../types';
 import { isCancelled, type MonitoringRequest, useMonitoringResource } from './hooks';
+import { BasicMetricsModal } from './BasicMetricsModal';
 import { Editor, Field, FormActions, ResourceState } from './Shared';
 import { WidgetQuery } from './WidgetView';
 import { WidgetWizard } from './WidgetWizard';
@@ -35,6 +36,7 @@ function DashboardDetail({ id, request, devices, writable, refresh, onChange, on
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState<{ widget: Widget; dashboard: MonitoringDashboard } | null>(null);
+  const [addingBasic, setAddingBasic] = useState<MonitoringDashboard | null>(null);
   const [renaming, setRenaming] = useState<MonitoringDashboard | null>(null);
   const dashboard = resource.data;
   const update = async (next: MonitoringDashboard) => {
@@ -61,6 +63,7 @@ function DashboardDetail({ id, request, devices, writable, refresh, onChange, on
         {writable && <div className="d-flex gap-2 flex-wrap">
           <button className="btn btn-sm btn-outline-secondary" disabled={busy} onClick={() => setRenaming(dashboard)}>{t('monitoring.rename')}</button>
           <button className="btn btn-sm btn-outline-danger" disabled={busy} onClick={() => { void remove(); }}>{t('common.delete')}</button>
+          <button className="btn btn-sm btn-outline-primary" disabled={busy || dashboard.widgets.length >= MAX_WIDGETS || !devices.length} onClick={() => setAddingBasic(dashboard)}>{t('monitoring.basic.button')}</button>
           <button className="btn btn-sm btn-primary" disabled={busy || dashboard.widgets.length >= MAX_WIDGETS} onClick={() => setEditing({ widget: createWidget(newWidgetID()), dashboard })}>{t('monitoring.addWidget')}</button>
         </div>}
       </div>
@@ -82,6 +85,7 @@ function DashboardDetail({ id, request, devices, writable, refresh, onChange, on
       </div>)}</div>
     </>}
     {renaming && writable && <NameEditor initial={renaming.name} title={t('monitoring.rename')} onClose={() => setRenaming(null)} onSave={name => update({ ...renaming, name })} />}
+    {addingBasic && writable && <BasicMetricsModal devices={devices} remainingSlots={MAX_WIDGETS - addingBasic.widgets.length} request={request} onClose={() => setAddingBasic(null)} onSave={widgets => update({ ...addingBasic, widgets: [...addingBasic.widgets, ...widgets] })} />}
     {editing && writable && <WidgetWizard initial={editing.widget} devices={devices} request={request} onClose={() => setEditing(null)} onSave={widget => {
       const base = editing.dashboard;
       const exists = base.widgets.some(w => w.id === widget.id);

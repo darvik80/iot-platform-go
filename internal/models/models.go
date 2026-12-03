@@ -30,6 +30,8 @@ type Device struct {
 	TopicStyle      string   `json:"topic_style"`
 	AlinkSecret     string   `json:"alink_secret,omitempty"`
 	AutoOTA         bool     `json:"auto_ota"`
+	CollectLogs     bool     `json:"collect_logs"`
+	LogLevel        string   `json:"log_level,omitempty"`
 	Enabled         bool     `json:"enabled"`
 	AccountID       int64    `json:"account_id"`
 	AccountSlug     string   `json:"account_slug,omitempty"`

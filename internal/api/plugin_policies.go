@@ -87,7 +87,7 @@ func (s *Server) updatePluginPolicy(w http.ResponseWriter, r *http.Request) {
 	}
 
 	uid := userFrom(r).ID
-	s.Plat.Audit(&uid, "user", "policy.update", "plugin_policy", pluginID, map[string]any{
+	s.Plat.Audit(accountID, &uid, "user", "policy.update", "plugin_policy", pluginID, map[string]any{
 		"account_id": accountID,
 		"enabled":    pol.Enabled,
 	})

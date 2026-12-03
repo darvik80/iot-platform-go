@@ -18,16 +18,22 @@ export function WidgetView({ widget, result }: { widget: Widget; result: QueryRe
   const data: QueryResult = { ...result, series: widget.sources.map(source => ({ ...source, points: result.series?.find(s => sourceId(s) === sourceId(source))?.points || [] })) };
   const value = (v: Point['value'] | undefined) => formatValue(v, lang, t('common.noData'), t('common.yes'), t('common.no'));
   const time = (ts: number) => new Date(ts).toLocaleString(lang);
+  const statTime = (ts: number) => new Date(ts).toLocaleString(lang, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const allRows = data.series
+    .flatMap(s => s.points.map(p => ({ id: sourceId(s), label: s.label || s.key, ts: p.ts, value: p.value })))
+    .sort((a, b) => b.ts - a.ts);
+  const tableRows = type.view === 'table' ? allRows : allRows.slice(0, 10);
   const table = <div className="table-responsive monitoring-data-table"><table className="table table-sm mb-0">
     <caption>{widget.title}</caption><thead><tr><th>{t('monitoring.source')}</th><th>{t('common.time')}</th><th>{t('monitoring.value')}</th></tr></thead>
-    <tbody>{data.series.flatMap(s => [...s.points].sort((a, b) => b.ts - a.ts).map((p, i) => <tr key={`${sourceId(s)}-${i}`}><td>{s.label || s.key}</td><td>{time(p.ts)}</td><td className="mono">{value(p.value)}</td></tr>))}</tbody>
+    <tbody>{tableRows.map((r, i) => <tr key={`${r.id}-${r.ts}-${i}`}><td>{r.label}</td><td>{time(r.ts)}</td><td className="mono">{value(r.value)}</td></tr>)}</tbody>
   </table></div>;
   if (!data.series.some(s => s.points.length)) return <p className="muted py-4 text-center">{t('monitoring.noSamples')}</p>;
   return <>
     {type.view === 'chart' && <TimeChart widget={widget} result={data} />}
-    {type.view === 'stat' && <div className="metrics">{data.series.map(s => { const point = latestPoint(s.points); return <div className="metric" key={sourceId(s)}>
-      <div className="small" style={{ color: s.color }}>{s.label || s.key}</div><div className="fs-3 mono text-break">{value(point?.value)}</div>
-      {point && <div className="small muted">{time(point.ts)}</div>}
+    {type.view === 'stat' && <div className="monitoring-stats">{data.series.map(s => { const point = latestPoint(s.points); const name = s.label || s.key; return <div className="monitoring-stat" key={sourceId(s)}>
+      <div className="monitoring-stat-label small" style={{ color: s.color }} title={name}>{name}</div>
+      <div className="monitoring-stat-value mono" title={value(point?.value)}>{value(point?.value)}</div>
+      <div className="monitoring-stat-time small muted" title={point ? time(point.ts) : undefined}>{point ? statTime(point.ts) : '\u00A0'}</div>
     </div>; })}</div>}
     {type.view === 'gauge' && <div className="d-flex flex-column gap-3">{data.series.map(s => {
       const point = latestPoint(s.points);
@@ -78,9 +84,22 @@ function TimeChart({ widget, result }: { widget: Widget; result: QueryResult }) 
           : <circle key={i} cx={x(p.ts)} cy={y(p.value as number)} r={series.points.length === 1 ? 4 : 2} fill={series.color}><title>{`${series.label || series.key}: ${fmt(p.value)} · ${time(p.ts)}`}</title></circle>)}
       </g>)}{selectedTime != null && <line x1={x(selectedTime)} x2={x(selectedTime)} y1={top} y2={H - bottom} stroke="var(--muted)" strokeDasharray="4 3" />}</g>
     </svg>
-    <div className="d-flex flex-wrap gap-3 small" aria-live="polite">
-      {selectedTime != null && <span className="muted">{time(selectedTime)}</span>}
-      {result.series.map(s => <span key={sourceId(s)}><span className="monitoring-swatch" style={{ background: s.color }} />{s.label || s.key}{selectedTime != null && <>: <strong>{fmt(s.points.find(p => p.ts === selectedTime)?.value ?? null)}</strong></>}</span>)}
+    <div className="monitoring-legend" aria-live="polite">
+      <div className="monitoring-legend-time muted">{selectedTime != null ? time(selectedTime) : '\u00A0'}</div>
+      <div className="monitoring-legend-rows">
+        {result.series.map(s => {
+          const val = selectedTime != null ? fmt(s.points.find(p => p.ts === selectedTime)?.value ?? null) : '—';
+          return (
+            <div key={sourceId(s)} className="monitoring-legend-row">
+              <span className="monitoring-legend-label" title={s.label || s.key}>
+                <span className="monitoring-swatch" style={{ background: s.color }} />
+                <span className="text-truncate">{s.label || s.key}</span>
+              </span>
+              <strong className="monitoring-legend-value">{val}</strong>
+            </div>
+          );
+        })}
+      </div>
     </div>
   </div>;
 }

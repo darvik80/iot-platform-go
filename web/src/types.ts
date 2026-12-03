@@ -100,6 +100,8 @@ export interface Device {
   topic_style: string;
   fw_version?: string;
   auto_ota?: boolean;
+  collect_logs?: boolean;
+  log_level?: string;
   last_seen_at?: number | null;
   enabled?: boolean;
 }
@@ -181,11 +183,14 @@ export interface EventRow {
 }
 
 export interface LogRow {
+  id: number;
+  device_pk?: number;
   ts: number;
   level: string;
   product_id: string;
   device_id: string;
   module: string;
+  code?: string;
   message: string;
 }
 

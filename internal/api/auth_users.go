@@ -144,6 +144,18 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"token": tok, "user": u})
 }
 
+func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
+	u := userFrom(r)
+	if u != nil {
+		var accID int64
+		if c := claimsFrom(r); c != nil {
+			accID = c.ActiveAccountID
+		}
+		s.Plat.Audit(accID, &u.ID, "user", "logout", "auth", u.Login, nil)
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *Server) googleStart(w http.ResponseWriter, r *http.Request) {
 	u, err := s.Plat.GoogleAuthURL()
 	if err != nil {

@@ -1,6 +1,6 @@
 # Cogitor IoT Platform
 
-**Self-hosted IoT backend and operations dashboard for ESP32-class devices.**
+**Self-hosted IoT backend and operations dashboard for any device that connects over MQTT and follows the platform convention.**
 
 [Русская версия](README.ru.md)
 
@@ -731,14 +731,21 @@ See [docs/README_en.md](docs/README_en.md) for the full index.
 
 Verify your deployment is working:
 
-- [ ] Device connects with token and appears **online** in dashboard
-- [ ] Telemetry shows in device detail and updates via WebSocket
-- [ ] Desired attribute patch reaches device (`v1/me/a/upd`)
-- [ ] RPC round-trip with matching `id` and `code: 0`
-- [ ] NTP request gets `serverRecvTime` / `serverSendTime`
-- [ ] Token rotation drops old session; new token works
-- [ ] Node-RED receives `platform/v1/events/{account}/.../telemetry`
-- [ ] Auto-OTA pushes firmware when enabled and device reconnects
+- [ ] First-run setup wizard (`/setup`) creates admin user and initial account, then locks setup endpoints
+- [ ] Device connects over MQTT (TCP, WS, or TLS) with its token and appears **online** in the dashboard
+- [ ] Telemetry appears in device detail and updates live via WebSocket
+- [ ] Desired attribute patch reaches the device (`v1/me/a/upd`), including `logsEnabled` / `logLevel`
+- [ ] Events and device logs appear on the unified **Events & logs** page (`/events`) with kind/device/severity filters
+- [ ] RPC round-trip completes with matching `id` and `code: 0`
+- [ ] NTP request receives `serverRecvTime` / `serverSendTime`
+- [ ] Token rotation drops the old MQTT session and accepts the new token
+- [ ] Monitoring dashboards and alert rules evaluate and record history
+- [ ] Audit log (`/audit`) records `login`/`logout` and write actions, with `action` and `entity_type` filters
+- [ ] External plugins / Node-RED receive `platform/v1/events/{account}/.../telemetry` over the rules bus
+- [ ] MCP endpoint (`/mcp`) responds to authenticated tool calls scoped to the active account
+- [ ] Auto-OTA pushes firmware when enabled and the device reconnects
+
+See [CHANGELOG.md](CHANGELOG.md) for release history.
 
 ---
 

@@ -19,6 +19,8 @@ type Local struct {
 	Role        models.Role
 	AccountID   int64
 	AccountSlug string
+	// UserID is the calling user, used to attribute MCP writes in the audit log.
+	UserID int64
 }
 
 func NewLocal(plat *services.Platform, role models.Role, accountID int64, accountSlug string) *Local {
@@ -141,4 +143,60 @@ func (l *Local) SetDesired(_ context.Context, devicePK int64, attrs map[string]a
 		return nil, err
 	}
 	return attrs, nil
+}
+
+func (l *Local) ListDashboards(_ context.Context) (any, error) {
+	return l.Plat.ListMonitoringDashboards(l.AccountID)
+}
+
+func (l *Local) GetDashboard(_ context.Context, id int64) (any, error) {
+	return l.Plat.GetMonitoringDashboard(l.AccountID, id)
+}
+
+func (l *Local) ListMonitoringMetrics(_ context.Context, devicePK int64) (any, error) {
+	if _, err := l.device(devicePK); err != nil {
+		return nil, err
+	}
+	return l.Plat.MonitoringMetrics(l.AccountID, devicePK)
+}
+
+func (l *Local) CreateDashboard(_ context.Context, name string, widgets []models.MonitoringWidget) (any, error) {
+	if err := l.requireWrite(); err != nil {
+		return nil, err
+	}
+	return l.Plat.SaveMonitoringDashboard(l.AccountID, 0, models.MonitoringDashboard{
+		Name:    name,
+		Widgets: widgets,
+	})
+}
+
+func (l *Local) UpdateDashboard(_ context.Context, id int64, name string, version int64, widgets []models.MonitoringWidget) (any, error) {
+	if err := l.requireWrite(); err != nil {
+		return nil, err
+	}
+	cur, err := l.Plat.GetMonitoringDashboard(l.AccountID, id)
+	if err != nil {
+		return nil, err
+	}
+	if name == "" {
+		name = cur.Name
+	}
+	if version <= 0 {
+		version = cur.Version
+	}
+	if widgets == nil {
+		widgets = cur.Widgets
+	}
+	return l.Plat.SaveMonitoringDashboard(l.AccountID, id, models.MonitoringDashboard{
+		Name:    name,
+		Version: version,
+		Widgets: widgets,
+	})
+}
+
+func (l *Local) DeleteDashboard(_ context.Context, id int64) error {
+	if err := l.requireWrite(); err != nil {
+		return err
+	}
+	return l.Plat.DeleteMonitoringDashboard(l.AccountID, id)
 }
