@@ -2,6 +2,8 @@ package mcpbridge
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -242,7 +244,154 @@ func NewServer(backend Backend) *mcp.Server {
 		return textOK(out)
 	})
 
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "list_dashboards",
+		Description: "List monitoring dashboards in the current account (id, name, version).",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ emptyIn) (*mcp.CallToolResult, any, error) {
+		out, err := backend.ListDashboards(ctx)
+		if err != nil {
+			return errResult(err), nil, nil
+		}
+		return textOK(out)
+	})
+
+	type dashboardIDIn struct {
+		ID int64 `json:"id" jsonschema:"monitoring dashboard ID"`
+	}
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "get_dashboard",
+		Description: "Get one monitoring dashboard including its widgets and version.",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in dashboardIDIn) (*mcp.CallToolResult, any, error) {
+		if in.ID <= 0 {
+			return errResult(fmt.Errorf("id required")), nil, nil
+		}
+		out, err := backend.GetDashboard(ctx, in.ID)
+		if err != nil {
+			return errResult(err), nil, nil
+		}
+		return textOK(out)
+	})
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "list_device_metrics",
+		Description: "List telemetry metric keys received from a device (key, kind, last_seen). Use before creating or editing dashboard widgets.",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in telemIn) (*mcp.CallToolResult, any, error) {
+		id, err := resolveDeviceID(ctx, backend, in.ID, in.ProductID, in.DeviceID)
+		if err != nil {
+			return errResult(err), nil, nil
+		}
+		out, err := backend.ListMonitoringMetrics(ctx, id)
+		if err != nil {
+			return errResult(err), nil, nil
+		}
+		return textOK(out)
+	})
+
+	type createDashboardIn struct {
+		Name    string                    `json:"name" jsonschema:"dashboard name (1-100 chars)"`
+		Widgets []models.MonitoringWidget `json:"widgets,omitempty" jsonschema:"optional list of widgets (type: line|bar|stat|gauge|table, window_seconds: 60..2678400, aggregation: avg|min|max|sum|last, width: 6|12, sources: [{device_id, key, label, color}])"`
+	}
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "create_dashboard",
+		Description: "Create a new monitoring dashboard with optional widgets. Missing widget id/type/window_seconds/aggregation/width/color are filled with sensible defaults.",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in createDashboardIn) (*mcp.CallToolResult, any, error) {
+		if strings.TrimSpace(in.Name) == "" {
+			return errResult(fmt.Errorf("name required")), nil, nil
+		}
+		widgets := normalizeWidgets(in.Widgets)
+		out, err := backend.CreateDashboard(ctx, in.Name, widgets)
+		if err != nil {
+			return errResult(err), nil, nil
+		}
+		return textOK(out)
+	})
+
+	type updateDashboardIn struct {
+		ID      int64                     `json:"id" jsonschema:"monitoring dashboard ID to update"`
+		Name    string                    `json:"name,omitempty" jsonschema:"new dashboard name (keeps current if omitted)"`
+		Version int64                     `json:"version,omitempty" jsonschema:"expected dashboard version for optimistic locking (uses current if omitted)"`
+		Widgets []models.MonitoringWidget `json:"widgets,omitempty" jsonschema:"full replacement list of widgets (keeps current if omitted)"`
+	}
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "update_dashboard",
+		Description: "Update an existing monitoring dashboard's name and/or widgets. Omit version to use the current version; omit widgets to keep existing widgets.",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in updateDashboardIn) (*mcp.CallToolResult, any, error) {
+		if in.ID <= 0 {
+			return errResult(fmt.Errorf("id required")), nil, nil
+		}
+		var widgets []models.MonitoringWidget
+		if in.Widgets != nil {
+			widgets = normalizeWidgets(in.Widgets)
+		}
+		out, err := backend.UpdateDashboard(ctx, in.ID, in.Name, in.Version, widgets)
+		if err != nil {
+			return errResult(err), nil, nil
+		}
+		return textOK(out)
+	})
+
+	mcp.AddTool(s, &mcp.Tool{
+		Name:        "delete_dashboard",
+		Description: "Delete a monitoring dashboard by ID.",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in dashboardIDIn) (*mcp.CallToolResult, any, error) {
+		if in.ID <= 0 {
+			return errResult(fmt.Errorf("id required")), nil, nil
+		}
+		if err := backend.DeleteDashboard(ctx, in.ID); err != nil {
+			return errResult(err), nil, nil
+		}
+		return textOK(map[string]any{"deleted": true, "id": in.ID})
+	})
+
 	return s
+}
+
+var defaultWidgetColors = []string{"#3d9cf0", "#3ecf8e", "#e6a23c", "#f07178", "#b69cff", "#46c9d4", "#ed91c1", "#b9c96c"}
+
+func normalizeWidgets(in []models.MonitoringWidget) []models.MonitoringWidget {
+	if in == nil {
+		return []models.MonitoringWidget{}
+	}
+	out := make([]models.MonitoringWidget, len(in))
+	for i, w := range in {
+		if strings.TrimSpace(w.ID) == "" {
+			var b [8]byte
+			_, _ = rand.Read(b[:])
+			w.ID = hex.EncodeToString(b[:])
+		}
+		if w.Type == "" {
+			w.Type = "line"
+		}
+		if w.WindowSeconds == 0 {
+			w.WindowSeconds = 3600
+		}
+		if w.Aggregation == "" {
+			if w.Type == "stat" || w.Type == "gauge" {
+				w.Aggregation = "last"
+			} else {
+				w.Aggregation = "avg"
+			}
+		}
+		if w.Width == 0 {
+			w.Width = 6
+		}
+		if w.Type == "gauge" && w.Min == 0 && w.Max == 0 {
+			w.Max = 100
+		}
+		sources := make([]models.MetricSource, len(w.Sources))
+		for j, s := range w.Sources {
+			if s.Color == "" {
+				s.Color = defaultWidgetColors[j%len(defaultWidgetColors)]
+			}
+			if s.Label == "" {
+				s.Label = s.Key
+			}
+			sources[j] = s
+		}
+		w.Sources = sources
+		out[i] = w
+	}
+	return out
 }
 
 func resolveDeviceID(ctx context.Context, b Backend, id int64, productID, deviceID string) (int64, error) {

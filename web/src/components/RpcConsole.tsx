@@ -16,11 +16,31 @@ type RpcListEntry = {
 };
 
 type RPCCall = {
+  id?: number;
+  method?: string;
   status?: string;
   code?: number | null;
   message?: string;
   data_json?: string | null;
+  created_at?: number;
+  completed_at?: number;
 };
+
+function formatDataJson(raw?: string | null): string {
+  if (!raw) return '';
+  try {
+    return JSON.stringify(JSON.parse(raw), null, 2);
+  } catch {
+    return raw;
+  }
+}
+
+function statusBadgeClass(status?: string): string {
+  const s = (status || '').toLowerCase();
+  if (s === 'ok' || s === 'success') return 'badge text-bg-success';
+  if (s === 'error' || s === 'failed' || s === 'timeout') return 'badge text-bg-danger';
+  return 'badge text-bg-secondary';
+}
 
 function mapRpcType(t: string): ProductMethodParam['type'] {
   const x = (t || 'string').toLowerCase();
@@ -116,7 +136,9 @@ export function RpcConsole({
   const [catalogNote, setCatalogNote] = useState('');
   const [idx, setIdx] = useState(0);
   const [params, setParams] = useState<Record<string, string>>({});
-  const [result, setResult] = useState('Result will appear here');
+  const [lastCall, setLastCall] = useState<RPCCall | null>(null);
+  const [errorText, setErrorText] = useState('');
+  const [showJson, setShowJson] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const methods = live && live.length ? live : fallback;
@@ -167,9 +189,11 @@ export function RpcConsole({
         body: JSON.stringify({ method: target.name, params: bodyParams }),
       });
       if (isRpcListMethod(target.name)) applyCatalog(res);
-      setResult(JSON.stringify(res, null, 2));
+      setLastCall(res);
+      setErrorText('');
     } catch (e) {
-      setResult(e instanceof Error ? e.message : String(e));
+      setLastCall(null);
+      setErrorText(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
@@ -261,7 +285,38 @@ export function RpcConsole({
       <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => invoke()}>
         Invoke
       </button>
-      <pre className="mt-3 small muted mb-0">{result}</pre>
+      {errorText && <div className="mt-3 small text-danger">{errorText}</div>}
+      {!errorText && !lastCall && <p className="mt-3 small muted mb-0">Result will appear here</p>}
+      {lastCall && (
+        <div className="mt-3 pt-2 border-top">
+          <div className="d-flex align-items-center justify-content-between gap-2 flex-wrap">
+            <div className="d-flex align-items-center gap-2 flex-wrap small">
+              <span className={statusBadgeClass(lastCall.status)}>{lastCall.status || 'unknown'}</span>
+              {lastCall.method && <span className="mono">{lastCall.method}</span>}
+              {lastCall.message && <span>{lastCall.message}</span>}
+              {typeof lastCall.code === 'number' && lastCall.code !== 0 && (
+                <span className="muted">code {lastCall.code}</span>
+              )}
+              {lastCall.completed_at && lastCall.created_at && lastCall.completed_at >= lastCall.created_at ? (
+                <span className="muted">{lastCall.completed_at - lastCall.created_at} ms</span>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              className={`btn btn-sm ${showJson ? 'btn-secondary' : 'btn-outline-secondary'}`}
+              onClick={() => setShowJson((v) => !v)}
+            >
+              JSON
+            </button>
+          </div>
+          {!showJson && lastCall.data_json && (
+            <pre className="mt-2 small muted mb-0">{formatDataJson(lastCall.data_json)}</pre>
+          )}
+          {showJson && (
+            <pre className="mt-2 small muted mb-0">{JSON.stringify(lastCall, null, 2)}</pre>
+          )}
+        </div>
+      )}
     </div>
   );
 }

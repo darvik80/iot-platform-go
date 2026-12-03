@@ -64,6 +64,36 @@ export function sourceId(source: Pick<WidgetSource, 'device_id' | 'key'>) {
 export function newWidgetID(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
 }
+export interface BasicMetricPreset {
+  id: string;
+  labelKey: string;
+  defaultKey: string;
+  aliases: readonly string[];
+  type: WidgetType;
+  aggregation: typeof AGGREGATIONS[number];
+  min: number;
+  max: number;
+  color: string;
+}
+
+export const BASIC_METRIC_PRESETS: readonly BasicMetricPreset[] = [
+  { id: 'cpu', labelKey: 'monitoring.basic.cpu', defaultKey: 'cpu', aliases: ['cpu', 'cpu_usage', 'cpu_percent', 'cpu_pct', 'cpu_load', 'load1', 'load_1m', 'system.cpu'], type: 'gauge', aggregation: 'last', min: 0, max: 100, color: '#3d9cf0' },
+  { id: 'memory', labelKey: 'monitoring.basic.memory', defaultKey: 'memory', aliases: ['memory', 'mem', 'mem_usage', 'mem_percent', 'memory_percent', 'memory_usage', 'ram', 'ram_usage', 'ram_percent', 'heap_used_pct'], type: 'gauge', aggregation: 'last', min: 0, max: 100, color: '#3ecf8e' },
+  { id: 'disk', labelKey: 'monitoring.basic.disk', defaultKey: 'disk', aliases: ['disk', 'disk_usage', 'disk_percent', 'storage', 'storage_percent', 'fs_usage'], type: 'gauge', aggregation: 'last', min: 0, max: 100, color: '#e6a23c' },
+  { id: 'temperature', labelKey: 'monitoring.basic.temperature', defaultKey: 'temperature', aliases: ['temp', 'temperature', 'cpu_temp', 'soc_temp', 'board_temp', 'temp_c'], type: 'line', aggregation: 'avg', min: 0, max: 100, color: '#f07178' },
+  { id: 'uptime', labelKey: 'monitoring.basic.uptime', defaultKey: 'uptime', aliases: ['uptime', 'uptime_s', 'uptime_sec', 'uptime_ms'], type: 'stat', aggregation: 'last', min: 0, max: 100, color: '#b69cff' },
+  { id: 'network', labelKey: 'monitoring.basic.network', defaultKey: 'rssi', aliases: ['rssi', 'wifi_rssi', 'signal', 'net_rx', 'net_tx', 'rx_bytes', 'tx_bytes'], type: 'line', aggregation: 'avg', min: 0, max: 100, color: '#46c9d4' },
+];
+
+export function matchBasicMetric(preset: BasicMetricPreset, metrics: Metric[]): Metric | undefined {
+  const byLower = new Map(metrics.map(m => [m.key.toLowerCase(), m]));
+  for (const alias of preset.aliases) {
+    const found = byLower.get(alias);
+    if (found) return found;
+  }
+  return undefined;
+}
+
 export function createWidget(id: string): Widget {
   return { id, title: '', type: 'line', sources: [], window_seconds: 3600, aggregation: 'avg', width: 6, min: 0, max: 100 };
 }
