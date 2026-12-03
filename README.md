@@ -699,6 +699,15 @@ The **Transport → MQTT** tab shows:
 
 ![MQTT page](docs/images/dashboard-mqtt.png)
 
+### CoAP diagnostics
+
+The **Transport → CoAP** tab shows:
+- Listener status and the UDP / DTLS (PSK) addresses
+- Active devices (remote address, observers, queued messages)
+- CoAP event trail (resource, severity, details)
+
+See [CoAP protocol](docs/en/18-coap.md) for endpoints, authentication and resources.
+
 ---
 
 ## Documentation

@@ -55,6 +55,12 @@ Cogitor IoT Platform includes an embedded **CoAP** server alongside MQTT, suppor
 
 ---
 
+## Monitoring
+
+Dashboard **Transport → CoAP** tab (`GET /api/v1/coap`): listener status, active devices (remote address, observers, queued messages) and the CoAP event trail (resource, severity, details). Device-side CoAP sessions are also shown on the device page under **Connection**.
+
+---
+
 ## Examples (`coap-client`)
 
 ```bash

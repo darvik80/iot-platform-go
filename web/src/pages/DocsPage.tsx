@@ -97,6 +97,43 @@ export function DocsPage() {
             <li><strong>{t('docs.mqttConnection.short')}</strong>: <span className="mono">v1/me/{'{tail}'}</span></li>
           </ul>
           <p>{t('docs.mqttConnection.topicStyleConfiguration')}</p>
+          <h4>{t('docs.mqttConnection.monitoring')}</h4>
+          <p>{t('docs.mqttConnection.monitoringText')}</p>
+          <p><Link to="/transport?tab=mqtt">{t('docs.transport.openMqtt')}</Link></p>
+        </>
+      ),
+    },
+    {
+      id: 'coap-connection',
+      title: t('docs.coapConnection.title'),
+      icon: '📡',
+      content: (
+        <>
+          <p>{t('docs.coapConnection.intro')}</p>
+          {settings && !settings.coap_enabled ? (
+            <p className="alert alert-warning">{t('docs.coapConnection.disabled')}</p>
+          ) : null}
+          <h4>{t('docs.mqttConnection.details')}</h4>
+          <table className="table table-sm table-bordered">
+            <tbody>
+              <tr>
+                <td><strong>{t('docs.coapConnection.udp')}</strong></td>
+                <td className="mono">{settings?.coap_port ? `coap://${brokerHost}:${settings.coap_port}` : '—'}</td>
+              </tr>
+              <tr>
+                <td><strong>{t('docs.coapConnection.dtls')}</strong></td>
+                <td className="mono">{settings?.coap_dtls_port ? `coaps://${brokerHost}:${settings.coap_dtls_port}` : '—'}</td>
+              </tr>
+              <tr>
+                <td><strong>{t('docs.coapConnection.auth')}</strong></td>
+                <td>{t('docs.coapConnection.authDescription')}</td>
+              </tr>
+            </tbody>
+          </table>
+          <p>{t('docs.coapConnection.resources')}</p>
+          <h4>{t('docs.coapConnection.monitoring')}</h4>
+          <p>{t('docs.coapConnection.monitoringText')}</p>
+          <p><Link to="/transport?tab=coap">{t('docs.transport.openCoap')}</Link></p>
         </>
       ),
     },
