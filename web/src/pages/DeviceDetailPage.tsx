@@ -221,23 +221,10 @@ export function DeviceDetailPage() {
                   </td>
                 </tr>
                 <tr>
-                  <td className="muted text-nowrap ps-0">MQTT</td>
-                  <td className="mono pe-0">
-                    {c.broker_host}:{c.broker_port}
-                    {c.broker_ws_url ? <span className="muted"> · {c.broker_ws_url}</span> : null}
-                    <span className="muted"> · {t(connDialect.topicsKey)}</span>
+                  <td colSpan={2} className="ps-0 pe-0">
+                    <Link to="/settings">{t('device.connectionSettings')}</Link>
                   </td>
                 </tr>
-                {c.coap_enabled && (c.coap_port || c.coap_dtls_port) ? (
-                  <tr>
-                    <td className="muted text-nowrap ps-0">CoAP</td>
-                    <td className="mono pe-0">
-                      {c.coap_port ? `coap://${c.broker_host}:${c.coap_port}` : ''}
-                      {c.coap_port && c.coap_dtls_port ? <span className="muted"> · </span> : null}
-                      {c.coap_dtls_port ? `coaps://${c.broker_host}:${c.coap_dtls_port}` : ''}
-                    </td>
-                  </tr>
-                ) : null}
               </tbody>
             </table>
             <div className="d-flex flex-wrap gap-2 mt-3">

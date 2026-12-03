@@ -406,6 +406,7 @@ export const en: Record<string, string> = {
 
   // ── Device Detail ───────────────────────────────────────────────────
   'device.connection': 'Connection',
+  'device.connectionSettings': 'Connection settings (MQTT, WebSocket, CoAP endpoints)',
   'device.metrics': 'Device metrics',
   'device.rotateToken': 'Rotate token',
   'device.rotateTokenConfirm': 'Rotate token? Device must be updated with the new credential.',

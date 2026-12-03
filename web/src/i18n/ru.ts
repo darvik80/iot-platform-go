@@ -406,6 +406,7 @@ export const ru: Record<string, string> = {
 
   // ── Детали устройства ───────────────────────────────────────────────
   'device.connection': 'Подключение',
+  'device.connectionSettings': 'Настройки подключения (эндпоинты MQTT, WebSocket, CoAP)',
   'device.metrics': 'Метрики устройства',
   'device.rotateToken': 'Ротация токена',
   'device.rotateTokenConfirm': 'Ротировать токен? Устройство должно быть обновлено новым учётным данным.',
