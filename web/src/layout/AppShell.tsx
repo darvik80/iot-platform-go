@@ -1,19 +1,49 @@
 import { Link, NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { useLang, useT } from '../i18n/I18nContext';
 import { UserAvatar } from '../components/UserAvatar';
 import { api } from '../api/client';
 import { errorMsg, useToast } from '../components/Toast';
 
 type NavEntry = { to: string; label: string; adminOnly?: boolean };
-type NavGroup = { heading?: string; items: NavEntry[] };
+type NavGroup = { heading?: string; icon?: ReactNode; items: NavEntry[] };
+
+// Small inline icons for section headings (same stroke style as the mobile menu button).
+const iconProps = {
+  width: 14,
+  height: 14,
+  viewBox: '0 0 24 24',
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 2,
+  strokeLinecap: 'round' as const,
+  strokeLinejoin: 'round' as const,
+  'aria-hidden': true,
+};
+const DevicesIcon = () => (
+  <svg {...iconProps}>
+    <rect x="5" y="5" width="14" height="14" rx="2" />
+    <path d="M9 1v4M15 1v4M9 19v4M15 19v4M1 9h4M1 15h4M19 9h4M19 15h4" />
+  </svg>
+);
+const MonitoringIcon = () => (
+  <svg {...iconProps}>
+    <polyline points="3 12 7 12 10 5 14 19 17 12 21 12" />
+  </svg>
+);
+const AdminIcon = () => (
+  <svg {...iconProps}>
+    <path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" />
+  </svg>
+);
 
 // Sidebar sections. Empty groups (e.g. admin-only ones for viewers) are hidden.
 const NAV_GROUPS: NavGroup[] = [
   { items: [{ to: '/', label: 'nav.overview' }] },
   {
     heading: 'nav.group.devices',
+    icon: <DevicesIcon />,
     items: [
       { to: '/devices', label: 'nav.devices' },
       { to: '/device-groups', label: 'nav.deviceGroups' },
@@ -23,6 +53,7 @@ const NAV_GROUPS: NavGroup[] = [
   },
   {
     heading: 'nav.group.monitoring',
+    icon: <MonitoringIcon />,
     items: [
       { to: '/monitoring', label: 'nav.monitoring' },
       { to: '/transport', label: 'nav.transport' },
@@ -31,6 +62,7 @@ const NAV_GROUPS: NavGroup[] = [
   },
   {
     heading: 'nav.group.administration',
+    icon: <AdminIcon />,
     items: [
       { to: '/settings/account', label: 'nav.account', adminOnly: true },
       { to: '/audit', label: 'nav.auditLog', adminOnly: true },
@@ -112,7 +144,10 @@ function NavItems({ onNavigate }: { onNavigate?: () => void }) {
                 className="fw-semibold text-uppercase text-light px-2 mb-1"
                 style={{ fontSize: '0.72rem', letterSpacing: '.1em', opacity: 0.7, cursor: 'default', userSelect: 'none' }}
               >
-                {t(group.heading)}
+                <span className="d-inline-flex align-items-center gap-2">
+                  {group.icon}
+                  {t(group.heading)}
+                </span>
               </div>
             )}
             <div className="nav flex-column gap-1">
