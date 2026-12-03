@@ -21,7 +21,8 @@ func (h *platHook) ID() string { return "cogitor-auth" }
 func (h *platHook) Provides(b byte) bool {
 	switch b {
 	case mochi.OnConnect, mochi.OnConnectAuthenticate, mochi.OnACLCheck,
-		mochi.OnSessionEstablished, mochi.OnDisconnect, mochi.OnPublish, mochi.OnPublished, mochi.OnSubscribed:
+		mochi.OnSessionEstablished, mochi.OnDisconnect, mochi.OnPublish, mochi.OnPublished,
+		mochi.OnSubscribed, mochi.OnPacketRead, mochi.OnPacketEncode:
 		return true
 	default:
 		return false

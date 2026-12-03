@@ -54,6 +54,7 @@ type Broker struct {
 	server        *mochi.Server
 	listenAddr    string
 	tlsListenAddr string
+	aliasMax      uint16
 	ok            atomic.Bool
 
 	sessMu   sync.Mutex
@@ -66,7 +67,7 @@ func New(cfg config.Config, plat *services.Platform, log *slog.Logger) *Broker {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Broker{cfg: cfg, plat: plat, log: log, sessions: map[string]*sessMeta{}}
+	return &Broker{cfg: cfg, plat: plat, log: log, sessions: map[string]*sessMeta{}, aliasMax: topicAliasLimit(cfg.MQTT.TopicAliasMax)}
 }
 
 func (b *Broker) Connected() bool { return b.ok.Load() }
@@ -86,6 +87,8 @@ func (b *Broker) Start() error {
 		InlineClient: true,
 		Logger:       b.log.With("component", "mqtt"),
 	})
+	// Same ceiling is announced in CONNACK and enforced by PublishValidate.
+	s.Options.Capabilities.TopicAliasMaximum = b.aliasMax
 	if err := s.AddHook(&platHook{b: b}, nil); err != nil {
 		_ = ln.Close()
 		return fmt.Errorf("mqtt hook: %w", err)
@@ -137,7 +140,7 @@ func (b *Broker) Start() error {
 	case <-time.After(150 * time.Millisecond):
 	}
 	b.ok.Store(true)
-	b.log.Info("mqtt broker listening", "addr", b.listenAddr, "ws", b.cfg.MQTT.WSAddr, "tls", b.tlsListenAddr)
+	b.log.Info("mqtt broker listening", "addr", b.listenAddr, "ws", b.cfg.MQTT.WSAddr, "tls", b.tlsListenAddr, "topic_alias_max", b.aliasMax)
 
 	// Start stale session cleanup loop
 	go b.sessionCleanupLoop()

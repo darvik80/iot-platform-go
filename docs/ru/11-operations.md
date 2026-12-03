@@ -22,6 +22,7 @@ YAML-ключи разворачиваются в имена переменны�
 | `METRICS_ADDR` | `:9102` | Слушатель метрик Prometheus (`/metrics`). Отдельно от `HTTP_ADDR` и от `:9100` node_exporter — см. [Метрики Prometheus](07-internal-plugins.md#метрики-prometheus) |
 | `MQTT_ADDR` | `:1883` | MQTT TCP-слушатель |
 | `MQTT_TLS_ADDR` | `:8883` | Слушатель MQTT over TLS (активен только при заданных `MQTT_TLS_CERT` + `MQTT_TLS_KEY`) |
+| `MQTT_TOPIC_ALIAS_MAX` | `10` | Максимальный номер topic alias, который клиент может использовать в одном соединении; сообщается в CONNACK. `0` отключает алиасы топиков — см. [04-mqtt.md](04-mqtt.md#алиасы-топиков) |
 | `MQTT_PUBLIC_PORT` / `MQTT_WS_PUBLIC_PORT` / `MQTT_TLS_PUBLIC_PORT` | порт слушателя | Порт, который сообщается клиентам (credentials устройств, Settings, статус MQTT), если он отличается от порта слушателя, например Docker `-p 11883:1883`. Слушатель не переносит |
 | `BROKER_HOST_PUBLIC` | хост из `PUBLIC_BASE_URL` (мастер) / `localhost` | MQTT-хост для устройств (TCP и TLS). URL или `host:port` сводится к хосту. За Cloudflare используйте отдельное DNS-only имя — см. [12-deploy-vds](12-deploy-vds.md#cloudflare) |
 | `MQTT_WS_PUBLIC_URL` | — | Полный URL MQTT over WebSocket для клиентов, например `wss://iot.example.com/mqtt` за nginx. Пусто = `ws://{BROKER_HOST_PUBLIC}:{WS-порт}/` |

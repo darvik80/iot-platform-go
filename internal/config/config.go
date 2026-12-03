@@ -37,6 +37,10 @@ type MQTTConfig struct {
 	TLSKey  string
 	TLSCA   string
 
+	// Highest topic alias an MQTT 5 client may use on one connection in each
+	// direction; announced in CONNACK. 0 turns topic aliases off.
+	TopicAliasMax int
+
 	// Ports announced to clients when they differ from the listen ports
 	// (e.g. Docker -p 11883:1883). 0 = use the listen port.
 	PublicTCPPort int
@@ -189,6 +193,8 @@ func Load() Config {
 			TLSCert: getenv("MQTT_TLS_CERT", ""),
 			TLSKey:  getenv("MQTT_TLS_KEY", ""),
 			TLSCA:   getenv("MQTT_TLS_CA", ""),
+
+			TopicAliasMax: getenvInt("MQTT_TOPIC_ALIAS_MAX", 10),
 
 			PublicTCPPort: getenvInt("MQTT_PUBLIC_PORT", 0),
 			PublicWSPort:  getenvInt("MQTT_WS_PUBLIC_PORT", 0),
