@@ -181,6 +181,9 @@ export const ru: Record<string, string> = {
   'nav.settings': 'Настройки',
   'nav.users': 'Пользователи',
   'nav.account': 'Аккаунт',
+  'nav.group.devices': 'Устройства',
+  'nav.group.monitoring': 'Мониторинг',
+  'nav.group.administration': 'Администрирование',
   'nav.auditLog': 'Журнал аудита',
   'nav.deviceGroups': 'Группы устройств',
 

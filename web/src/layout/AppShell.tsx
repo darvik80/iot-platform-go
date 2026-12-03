@@ -6,18 +6,51 @@ import { UserAvatar } from '../components/UserAvatar';
 import { api } from '../api/client';
 import { errorMsg, useToast } from '../components/Toast';
 
-const NAV: [string, string][] = [
-  ['/', 'nav.overview'],
-  ['/transport', 'nav.transport'],
-  ['/products', 'nav.products'],
-  ['/devices', 'nav.devices'],
-  ['/device-groups', 'nav.deviceGroups'],
-  ['/monitoring', 'nav.monitoring'],
-  ['/events', 'nav.events'],
-  ['/ota', 'nav.ota'],
-  ['/docs', 'nav.docs'],
-  ['/settings', 'nav.settings'],
+type NavEntry = { to: string; label: string; adminOnly?: boolean };
+type NavGroup = { heading?: string; items: NavEntry[] };
+
+// Sidebar sections. Empty groups (e.g. admin-only ones for viewers) are hidden.
+const NAV_GROUPS: NavGroup[] = [
+  { items: [{ to: '/', label: 'nav.overview' }] },
+  {
+    heading: 'nav.group.devices',
+    items: [
+      { to: '/devices', label: 'nav.devices' },
+      { to: '/device-groups', label: 'nav.deviceGroups' },
+      { to: '/products', label: 'nav.products' },
+      { to: '/ota', label: 'nav.ota' },
+    ],
+  },
+  {
+    heading: 'nav.group.monitoring',
+    items: [
+      { to: '/monitoring', label: 'nav.monitoring' },
+      { to: '/transport', label: 'nav.transport' },
+      { to: '/events', label: 'nav.events' },
+    ],
+  },
+  {
+    heading: 'nav.group.administration',
+    items: [
+      { to: '/settings/account', label: 'nav.account', adminOnly: true },
+      { to: '/audit', label: 'nav.auditLog', adminOnly: true },
+    ],
+  },
+  { items: [{ to: '/settings', label: 'nav.settings' }] },
 ];
+
+// Docs live in the top bar, next to the user menu, not in the section list.
+function DocsLink() {
+  const t = useT();
+  return (
+    <NavLink
+      to="/docs"
+      className={({ isActive }) => `btn btn-sm ${isActive ? 'btn-secondary' : 'btn-outline-secondary'}`}
+    >
+      {t('nav.docs')}
+    </NavLink>
+  );
+}
 
 function AccountSwitcher() {
   const { memberships, activeAccountId, switchAccount } = useAuth();
@@ -58,11 +91,10 @@ function AccountSwitcher() {
 function NavItems({ onNavigate }: { onNavigate?: () => void }) {
   const t = useT();
   const { activeMembership } = useAuth();
-  const items = [...NAV];
-  if (activeMembership?.role === 'admin') {
-    items.splice(items.length - 2, 0, ['/settings/account', 'nav.account']);
-    items.splice(items.length - 2, 0, ['/audit', 'nav.auditLog']);
-  }
+  const isAdmin = activeMembership?.role === 'admin';
+  const groups = NAV_GROUPS
+    .map((g) => ({ ...g, items: g.items.filter((i) => !i.adminOnly || isAdmin) }))
+    .filter((g) => g.items.length > 0);
   const isSuspended = activeMembership?.account_status === 'suspended';
   return (
     <>
@@ -72,17 +104,28 @@ function NavItems({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       )}
       <AccountSwitcher />
-      <nav className="nav flex-column gap-1 flex-grow-1 mt-2">
-        {items.map(([to, labelKey]) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={to === '/'}
-            className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
-            onClick={onNavigate}
-          >
-            {t(labelKey)}
-          </NavLink>
+      <nav className="flex-grow-1 mt-2">
+        {groups.map((group, index) => (
+          <div key={index} className="nav-group mb-2">
+            {group.heading && (
+              <div className="muted text-uppercase px-2 mt-3 mb-1" style={{ fontSize: '0.68rem', letterSpacing: '.08em' }}>
+                {t(group.heading)}
+              </div>
+            )}
+            <div className="nav flex-column gap-1">
+              {group.items.map(({ to, label }) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  end={to === '/'}
+                  className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
+                  onClick={onNavigate}
+                >
+                  {t(label)}
+                </NavLink>
+              ))}
+            </div>
+          </div>
         ))}
       </nav>
     </>
@@ -256,7 +299,8 @@ export function AppShell() {
 
       <div className="flex-grow-1 d-flex flex-column min-vh-100">
         {/* Desktop top bar */}
-        <header className="top-bar d-none d-md-flex align-items-center justify-content-end px-3 py-2 border-bottom border-secondary">
+        <header className="top-bar d-none d-md-flex align-items-center justify-content-end gap-2 px-3 py-2 border-bottom border-secondary">
+          <DocsLink />
           <UserWidget />
         </header>
 
@@ -280,6 +324,7 @@ export function AppShell() {
             <img className="brand-mark" src="/favicon.svg" alt="" />
             Cogitor <span>IoT</span>
           </div>
+          <DocsLink />
           <UserWidget />
         </header>
 

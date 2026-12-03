@@ -181,6 +181,9 @@ export const en: Record<string, string> = {
   'nav.settings': 'Settings',
   'nav.users': 'Users',
   'nav.account': 'Account',
+  'nav.group.devices': 'Devices',
+  'nav.group.monitoring': 'Monitoring',
+  'nav.group.administration': 'Administration',
   'nav.auditLog': 'Audit Log',
   'nav.deviceGroups': 'Device Groups',
 
