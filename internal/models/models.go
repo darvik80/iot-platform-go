@@ -218,6 +218,38 @@ type MQTTStatus struct {
 	Events      []MQTTEvent  `json:"events"`
 }
 
+type CoAPClient struct {
+	DevicePK   int64    `json:"device_pk"`
+	AccountID  int64    `json:"-"`
+	ProductID  string   `json:"product_id"`
+	DeviceID   string   `json:"device_id"`
+	Remote     string   `json:"remote,omitempty"`
+	Observers  []string `json:"observers,omitempty"`
+	Queued     int      `json:"queued"`
+	LastSeenAt int64    `json:"last_seen_at"`
+}
+
+type CoAPEvent struct {
+	TS        int64  `json:"ts"`
+	AccountID int64  `json:"-"`
+	Level     string `json:"level"`
+	Kind      string `json:"kind"`
+	Device    string `json:"device,omitempty"`
+	Remote    string `json:"remote,omitempty"`
+	Resource  string `json:"resource,omitempty"`
+	Message   string `json:"message,omitempty"`
+	Bytes     int    `json:"bytes,omitempty"`
+}
+
+type CoAPStatus struct {
+	Listening   bool         `json:"listening"`
+	UDPAddr     string       `json:"udp_addr,omitempty"`
+	DTLSAddr    string       `json:"dtls_addr,omitempty"`
+	ClientCount int          `json:"client_count"`
+	Clients     []CoAPClient `json:"clients"`
+	Events      []CoAPEvent  `json:"events"`
+}
+
 type PluginInfo struct {
 	ID            string          `json:"id"`
 	Name          string          `json:"name"`

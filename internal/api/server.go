@@ -147,6 +147,7 @@ func (s *Server) Router() http.Handler {
 
 				r.Get("/overview", s.overview)
 				r.Get("/mqtt", s.mqttStatus)
+				r.Get("/coap", s.coapStatus)
 				s.monitoringRoutes(r)
 				s.deviceGroupRoutes(r)
 
@@ -441,6 +442,31 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, o)
 }
 
+func (s *Server) coapStatus(w http.ResponseWriter, r *http.Request) {
+	st := s.Plat.CoAPStatus()
+	if u := userFrom(r); u != nil && s.Plat.IsPlatformAdmin(u.ID) {
+		writeJSON(w, http.StatusOK, st)
+		return
+	}
+	acc := accountFrom(r.Context())
+	clients := make([]models.CoAPClient, 0, len(st.Clients))
+	for _, c := range st.Clients {
+		if c.AccountID == acc {
+			clients = append(clients, c)
+		}
+	}
+	events := make([]models.CoAPEvent, 0, len(st.Events))
+	for _, e := range st.Events {
+		if e.AccountID == acc {
+			events = append(events, e)
+		}
+	}
+	st.Clients = clients
+	st.ClientCount = len(clients)
+	st.Events = events
+	writeJSON(w, http.StatusOK, st)
+}
+
 func (s *Server) mqttStatus(w http.ResponseWriter, r *http.Request) {
 	st := s.Plat.MQTTStatus()
 	if u := userFrom(r); u != nil && s.Plat.IsPlatformAdmin(u.ID) {
@@ -677,6 +703,14 @@ func (s *Server) getDevice(w http.ResponseWriter, r *http.Request) {
 		// ThingsBoard sessions connect with the raw token as the username.
 		session = s.Plat.MQTTClientByTokenPrefix(d.TokenPrefix)
 	}
+	var coapSession *models.CoAPClient
+	for _, cc := range s.Plat.CoAPStatus().Clients {
+		if cc.DevicePK == id {
+			cCopy := cc
+			coapSession = &cCopy
+			break
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"device": d, "product": product, "reported": reported, "desired": desired, "latest_telemetry": latest, "recent_events": events,
 		"connection": map[string]any{
@@ -686,10 +720,14 @@ func (s *Server) getDevice(w http.ResponseWriter, r *http.Request) {
 			"broker_port":    s.Plat.Cfg.MQTT.PublicPort(),
 			"broker_ws_url":  s.Plat.Cfg.MQTT.WSPublicURL(s.Plat.Cfg.Platform.BrokerHostPublic),
 			"broker_ws_port": s.Plat.Cfg.MQTT.WSPublicPort(),
+			"coap_enabled":   s.Plat.Cfg.CoAP.Enabled,
+			"coap_port":      s.Plat.Cfg.CoAP.PublicUDPPort(),
+			"coap_dtls_port": s.Plat.Cfg.CoAP.PublicDTLSPortNum(),
 			"topic_style":    d.TopicStyle,
 			"token_prefix":   d.TokenPrefix,
 			"note":           note,
 			"mqtt_session":   session,
+			"coap_session":   coapSession,
 		},
 	})
 }

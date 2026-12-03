@@ -36,6 +36,7 @@ type Server struct {
 
 	mu      sync.Mutex
 	devices map[int64]*deviceState
+	events  []models.CoAPEvent
 
 	udpSrv  *udpServer.Server
 	udpConn *coapNet.UDPConn
@@ -175,16 +176,23 @@ func (s *Server) handleRequest(w mux.ResponseWriter, r *mux.Message) {
 	path = strings.TrimPrefix(path, "/")
 
 	d, subPath := s.authenticate(w.Conn(), r, path)
-	if d == nil || !d.Enabled {
-		_ = w.SetResponse(codes.Unauthorized, message.TextPlain, bytes.NewReader([]byte("unauthorized")))
-		return
-	}
-
 	remote := ""
 	if w.Conn() != nil && w.Conn().RemoteAddr() != nil {
 		remote = w.Conn().RemoteAddr().String()
 	}
-	s.touchDevice(d, remote)
+	if d == nil || !d.Enabled {
+		s.note(0, "warn", "auth_fail", "", remote, path, "unauthorized", 0)
+		_ = w.SetResponse(codes.Unauthorized, message.TextPlain, bytes.NewReader([]byte("unauthorized")))
+		return
+	}
+
+	transport := "coap"
+	if w.Conn() != nil {
+		if _, ok := w.Conn().NetConn().(*piondtls.Conn); ok {
+			transport = "coaps"
+		}
+	}
+	s.touchDevice(d, remote, transport)
 
 	reqCF, cfErr := r.Options().ContentFormat()
 	hasCF := cfErr == nil
@@ -204,9 +212,11 @@ func (s *Server) handleRequest(w mux.ResponseWriter, r *mux.Message) {
 
 	jsonBody, err := decodeToJSON(reqCF, hasCF, rawBody)
 	if err != nil {
+		s.note(d.AccountID, "warn", "bad_payload", d.ProductID+"."+d.DeviceID, remote, subPath, err.Error(), len(rawBody))
 		_ = w.SetResponse(codes.BadRequest, message.TextPlain, bytes.NewReader([]byte(err.Error())))
 		return
 	}
+	s.note(d.AccountID, "info", "request", d.ProductID+"."+d.DeviceID, remote, r.Code().String()+" /"+subPath, "", len(rawBody))
 
 	switch subPath {
 	case "v1/t", "telemetry":

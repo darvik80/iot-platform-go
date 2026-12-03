@@ -51,6 +51,7 @@ type MQTTSession interface {
 type DownlinkSink interface {
 	DeliverDownlink(d *models.Device, capability, operation string, payload []byte) bool
 	DropDevice(devicePK int64)
+	Status() models.CoAPStatus
 }
 
 // Hub delivers dashboard events. accountID 0 means platform-wide (platform admin only).
@@ -95,6 +96,13 @@ func New(database *db.DB, cfg config.Config, log *slog.Logger) *Platform {
 func (p *Platform) SetPublisher(pub Publisher)   { p.Pub = pub }
 func (p *Platform) SetMQTTSession(s MQTTSession) { p.MQTT = s }
 func (p *Platform) SetHub(h Hub)                 { p.Hub = h }
+
+func (p *Platform) CoAPStatus() models.CoAPStatus {
+	if p.CoAP == nil {
+		return models.CoAPStatus{Clients: []models.CoAPClient{}, Events: []models.CoAPEvent{}}
+	}
+	return p.CoAP.Status()
+}
 
 const deviceSelect = `SELECT d.id, d.product_pk, pr.product_id, d.device_id, d.name, d.description, d.tags,
 	       d.access_token_hash, d.token_prefix, d.status, d.last_seen_at, d.last_ip, d.fw_version,

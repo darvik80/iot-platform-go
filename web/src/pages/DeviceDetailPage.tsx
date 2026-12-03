@@ -181,39 +181,65 @@ export function DeviceDetailPage() {
         <div className="col-lg-6">
           <div className="panel">
             <h2 className="h6 text-uppercase muted">{t('device.connection')}</h2>
-            <div className="mono small">
-              {c.client_id ? <div>client_id: {c.client_id}</div> : null}
-              <div>
-                username:{' '}
-                {connDialect.credential === 'token'
-                  ? `${c.token_prefix}… (${t('devices.usernameToken')})`
-                  : c.username || c.client_id}
-              </div>
-              <div>
-                broker: {c.broker_host}:{c.broker_port}
-              </div>
-              {c.broker_ws_url ? (
-                <div>
-                  websocket: {c.broker_ws_url}
-                </div>
-              ) : null}
-              <div>topics: {t(connDialect.topicsKey)}</div>
-              {connDialect.credential === 'native' && (
-                <div>token_prefix: {c.token_prefix}…</div>
-              )}
-              <div>
-                mqtt session:{' '}
-                {c.mqtt_session ? (
-                  <span style={{ color: 'var(--ok)' }}>
-                    connected from {c.mqtt_session.remote || '?'}
-                    {c.mqtt_session.subscriptions?.length ? ` · ${c.mqtt_session.subscriptions.join(', ')}` : ''}
-                  </span>
-                ) : (
-                  <span className="muted">not connected</span>
-                )}
-              </div>
-              <div className="muted">{c.note}</div>
-            </div>
+            <table className="table table-sm table-borderless mb-0 small">
+              <tbody>
+                <tr>
+                  <td className="muted text-nowrap ps-0" style={{ width: 92 }}>Session</td>
+                  <td className="pe-0">
+                    {!c.mqtt_session && !c.coap_session && <span className="muted">not connected</span>}
+                    {c.mqtt_session && (
+                      <div className="d-flex flex-wrap align-items-center gap-2">
+                        <span className="badge badge-online">MQTT</span>
+                        <span className="mono">{c.mqtt_session.remote || '?'}</span>
+                        {c.mqtt_session.subscriptions?.length ? (
+                          <span className="muted mono text-truncate" style={{ maxWidth: 220 }} title={c.mqtt_session.subscriptions.join(', ')}>
+                            {c.mqtt_session.subscriptions.join(', ')}
+                          </span>
+                        ) : null}
+                      </div>
+                    )}
+                    {c.coap_session && (
+                      <div className="d-flex flex-wrap align-items-center gap-2 mt-1">
+                        <span className="badge badge-online">CoAP</span>
+                        <span className="mono">{c.coap_session.remote || '?'}</span>
+                        {c.coap_session.observers?.length ? (
+                          <span className="muted mono">{c.coap_session.observers.join(', ')}</span>
+                        ) : null}
+                      </div>
+                    )}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="muted text-nowrap ps-0">Identity</td>
+                  <td className="mono pe-0">
+                    {connDialect.credential === 'token'
+                      ? `${c.token_prefix}… (${t('devices.usernameToken')})`
+                      : c.username || c.client_id}
+                    {connDialect.credential === 'native' && c.token_prefix ? (
+                      <span className="muted ms-2">token: {c.token_prefix}…</span>
+                    ) : null}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="muted text-nowrap ps-0">MQTT</td>
+                  <td className="mono pe-0">
+                    {c.broker_host}:{c.broker_port}
+                    {c.broker_ws_url ? <span className="muted"> · {c.broker_ws_url}</span> : null}
+                    <span className="muted"> · {t(connDialect.topicsKey)}</span>
+                  </td>
+                </tr>
+                {c.coap_enabled && (c.coap_port || c.coap_dtls_port) ? (
+                  <tr>
+                    <td className="muted text-nowrap ps-0">CoAP</td>
+                    <td className="mono pe-0">
+                      {c.coap_port ? `coap://${c.broker_host}:${c.coap_port}` : ''}
+                      {c.coap_port && c.coap_dtls_port ? <span className="muted"> · </span> : null}
+                      {c.coap_dtls_port ? `coaps://${c.broker_host}:${c.coap_dtls_port}` : ''}
+                    </td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
             <div className="d-flex flex-wrap gap-2 mt-3">
               <button
                 type="button"

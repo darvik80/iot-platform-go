@@ -9,6 +9,7 @@ import { errorMsg, useToast } from '../components/Toast';
 const NAV: [string, string][] = [
   ['/', 'nav.overview'],
   ['/mqtt', 'nav.mqtt'],
+  ['/coap', 'nav.coap'],
   ['/products', 'nav.products'],
   ['/devices', 'nav.devices'],
   ['/device-groups', 'nav.deviceGroups'],

@@ -170,6 +170,7 @@ export const en: Record<string, string> = {
   // ── Navigation ──────────────────────────────────────────────────────
   'nav.overview': 'Overview',
   'nav.mqtt': 'MQTT',
+  'nav.coap': 'CoAP',
   'nav.products': 'Products',
   'nav.devices': 'Devices',
   'nav.events': 'Events & logs',
@@ -306,6 +307,15 @@ export const en: Record<string, string> = {
   'mqtt.topic': 'Topic',
   'mqtt.bytes': 'Bytes',
   'mqtt.noEvents': 'No MQTT events yet — connect a device or Node-RED',
+  'coap.title': 'CoAP server',
+  'coap.activeDevices': 'Active devices',
+  'coap.observers': 'Observe subscriptions',
+  'coap.queued': 'Queued',
+  'coap.noClients': 'No active CoAP devices yet',
+  'coap.events': 'CoAP events',
+  'coap.eventsDescription': 'In-memory trail (requests, auth failures, payload errors).',
+  'coap.resource': 'Resource',
+  'coap.noEvents': 'No CoAP events yet — send a request to :5683 or :5684',
   'mqtt.downloadCa': 'Download CA',
 
   // ── Products ────────────────────────────────────────────────────────

@@ -64,7 +64,7 @@ export function SettingsPage() {
         {s.coap_enabled && (
           <div>
             CoAP: {s.coap_port ? `coap://${s.broker_host}:${s.coap_port}` : 'disabled'}
-            {s.coap_dtls_port ? <> · DTLS coaps://{s.broker_host}:{s.coap_dtls_port}</> : null}
+            {s.coap_dtls_port ? <> · DTLS coaps://{s.broker_host}:{s.coap_dtls_port}</> : null} · <Link to="/coap">CoAP monitor</Link>
           </div>
         )}
         <div>Rules bus: {String(s.rules_bus_enabled)}</div>

@@ -170,6 +170,7 @@ export const ru: Record<string, string> = {
   // ── Навигация ───────────────────────────────────────────────────────
   'nav.overview': 'Обзор',
   'nav.mqtt': 'MQTT',
+  'nav.coap': 'CoAP',
   'nav.products': 'Продукты',
   'nav.devices': 'Устройства',
   'nav.events': 'События и логи',
@@ -306,6 +307,15 @@ export const ru: Record<string, string> = {
   'mqtt.topic': 'Топик',
   'mqtt.bytes': 'Байты',
   'mqtt.noEvents': 'Нет событий MQTT — подключите устройство или Node-RED',
+  'coap.title': 'CoAP-сервер',
+  'coap.activeDevices': 'Активные устройства',
+  'coap.observers': 'Подписки Observe',
+  'coap.queued': 'В очереди',
+  'coap.noClients': 'Нет активных CoAP-устройств',
+  'coap.events': 'События CoAP',
+  'coap.eventsDescription': 'Встроенный журнал в памяти (запросы, ошибки авторизации и формата).',
+  'coap.resource': 'Ресурс',
+  'coap.noEvents': 'Нет событий CoAP — отправьте запрос на :5683 или :5684',
   'mqtt.downloadCa': 'Скачать CA',
 
   // ── Продукты ────────────────────────────────────────────────────────

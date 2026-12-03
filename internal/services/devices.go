@@ -490,16 +490,23 @@ func (p *Platform) deviceCreds(productID, deviceID, token, style string) *models
 }
 
 func (p *Platform) MarkOnline(d *models.Device) {
+	p.MarkOnlineVia(d, "mqtt")
+}
+
+func (p *Platform) MarkOnlineVia(d *models.Device, transport string) {
 	if d.Status == "online" {
 		return
+	}
+	if transport == "" {
+		transport = "mqtt"
 	}
 	now := db.NowMS()
 	_, _ = p.DB.Exec(`UPDATE devices SET status='online', last_seen_at=?, updated_at=? WHERE id=?`, now, now, d.ID)
 	d.Status = "online"
 	d.LastSeenAt = &now
-	p.emit(d.AccountID, "device.status", map[string]any{"id": d.ID, "product_id": d.ProductID, "device_id": d.DeviceID, "status": "online", "ts": now})
-	p.publishRules(d.AccountSlug, d.ProductID, d.DeviceID, protocol.BusStatus, map[string]any{"ts": now, "product_id": d.ProductID, "device_id": d.DeviceID, "online": true})
-	_ = p.RecordEvent(d, "", "status", "info", "online", "Device online", now, nil)
+	p.emit(d.AccountID, "device.status", map[string]any{"id": d.ID, "product_id": d.ProductID, "device_id": d.DeviceID, "status": "online", "transport": transport, "ts": now})
+	p.publishRules(d.AccountSlug, d.ProductID, d.DeviceID, protocol.BusStatus, map[string]any{"ts": now, "product_id": d.ProductID, "device_id": d.DeviceID, "online": true, "transport": transport})
+	_ = p.RecordEvent(d, "", "status", "info", "online", "Device online ("+transport+")", now, map[string]any{"transport": transport})
 	p.flushPendingOTA(d)
 	_ = p.maybeAutoOTA(d, d.FwVersion, "main")
 	if d.CollectLogs || d.LogLevel != "" {

@@ -154,10 +154,14 @@ export interface DeviceDetail {
     broker_port: number;
     broker_ws_url?: string;
     broker_ws_port?: number;
+    coap_enabled?: boolean;
+    coap_port?: number;
+    coap_dtls_port?: number;
     topic_style: string;
     token_prefix?: string;
     note?: string;
     mqtt_session?: MQTTClient | null;
+    coap_session?: CoAPClient | null;
   };
 }
 
@@ -336,6 +340,36 @@ export interface MQTTStatus {
   client_count: number;
   clients: MQTTClient[];
   events: MQTTEvent[];
+}
+
+export interface CoAPClient {
+  device_pk: number;
+  product_id: string;
+  device_id: string;
+  remote?: string;
+  observers?: string[];
+  queued: number;
+  last_seen_at: number;
+}
+
+export interface CoAPEvent {
+  ts: number;
+  level: string;
+  kind: string;
+  device?: string;
+  remote?: string;
+  resource?: string;
+  message?: string;
+  bytes?: number;
+}
+
+export interface CoAPStatus {
+  listening: boolean;
+  udp_addr?: string;
+  dtls_addr?: string;
+  client_count: number;
+  clients: CoAPClient[];
+  events: CoAPEvent[];
 }
 
 export interface Overview {

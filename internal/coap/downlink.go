@@ -55,7 +55,7 @@ type deviceState struct {
 	queues    map[string][]downlinkItem // resource -> pending items for polling
 }
 
-func (s *Server) touchDevice(d *models.Device, remote string) {
+func (s *Server) touchDevice(d *models.Device, remote, transport string) {
 	if d == nil {
 		return
 	}
@@ -80,7 +80,7 @@ func (s *Server) touchDevice(d *models.Device, remote string) {
 	s.mu.Unlock()
 
 	if wasOffline {
-		s.plat.MarkOnline(d)
+		s.plat.MarkOnlineVia(d, transport)
 	} else {
 		s.plat.TouchSeen(d)
 	}
@@ -231,6 +231,72 @@ func (s *Server) DropDevice(devicePK int64) {
 	s.mu.Lock()
 	delete(s.devices, devicePK)
 	s.mu.Unlock()
+}
+
+func (s *Server) note(accountID int64, level, kind, device, remote, resource, msg string, nbytes int) {
+	ev := models.CoAPEvent{
+		TS:        time.Now().UnixMilli(),
+		AccountID: accountID,
+		Level:     level,
+		Kind:      kind,
+		Device:    device,
+		Remote:    remote,
+		Resource:  resource,
+		Message:   msg,
+		Bytes:     nbytes,
+	}
+	s.mu.Lock()
+	const maxEvents = 200
+	if len(s.events) >= maxEvents {
+		s.events = append(s.events[1:], ev)
+	} else {
+		s.events = append(s.events, ev)
+	}
+	s.mu.Unlock()
+}
+
+// Status implements services.DownlinkSink and returns a snapshot for GET /api/v1/coap.
+func (s *Server) Status() models.CoAPStatus {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	clients := make([]models.CoAPClient, 0, len(s.devices))
+	for _, st := range s.devices {
+		obs := make([]string, 0, len(st.observers))
+		for res := range st.observers {
+			obs = append(obs, "/v1/"+res)
+		}
+		queued := 0
+		for _, q := range st.queues {
+			queued += len(q)
+		}
+		clients = append(clients, models.CoAPClient{
+			DevicePK:   st.device.ID,
+			AccountID:  st.device.AccountID,
+			ProductID:  st.device.ProductID,
+			DeviceID:   st.device.DeviceID,
+			Remote:     st.remote,
+			Observers:  obs,
+			Queued:     queued,
+			LastSeenAt: st.lastSeen.UnixMilli(),
+		})
+	}
+
+	events := make([]models.CoAPEvent, len(s.events))
+	for i := range s.events {
+		events[len(s.events)-1-i] = s.events[i]
+	}
+
+	udpAddr := s.UDPAddr()
+	dtlsAddr := s.DTLSAddr()
+	return models.CoAPStatus{
+		Listening:   udpAddr != "" || dtlsAddr != "",
+		UDPAddr:     udpAddr,
+		DTLSAddr:    dtlsAddr,
+		ClientCount: len(clients),
+		Clients:     clients,
+		Events:      events,
+	}
 }
 
 // sweepLoop marks idle CoAP devices offline after IdleTimeout.
