@@ -181,6 +181,7 @@ export interface EventRow {
 }
 
 export interface LogRow {
+  id: number;
   ts: number;
   level: string;
   product_id: string;
