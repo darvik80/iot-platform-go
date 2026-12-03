@@ -342,7 +342,8 @@ func TestMigrateAlinkRebuild(t *testing.T) {
 	}
 
 	// Indexes recreated by the rebuild.
-	for _, idx := range []string{"idx_devices_status", "idx_devices_token_prefix", "idx_products_account"} {
+	// idx_devices_status was replaced by (product_pk, status) in migration 009.
+	for _, idx := range []string{"idx_devices_product_status", "idx_devices_token_prefix", "idx_products_account"} {
 		if err := raw.QueryRow(`SELECT COUNT(1) FROM sqlite_master WHERE type='index' AND name=?`, idx).Scan(&n); err != nil || n != 1 {
 			t.Errorf("index %s missing after rebuild (n=%d err=%v)", idx, n, err)
 		}

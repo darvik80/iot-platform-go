@@ -350,59 +350,6 @@ type AuditEntry struct {
 	CreatedAt  int64   `json:"created_at"`
 }
 
-// ListAuditLog returns the most recent audit entries for the given account,
-// optionally filtered by action and/or entity_type.
-func (p *Platform) ListAuditLog(accountID int64, action, entityType string, limit int) ([]AuditEntry, error) {
-	if limit <= 0 || limit > 500 {
-		limit = 100
-	}
-	q := `SELECT a.id, a.user_id, COALESCE(u.login,'') AS user_login, a.actor_kind, a.action, a.entity_type, a.entity_id, a.detail_json, a.created_at
-		FROM audit_log a LEFT JOIN users u ON u.id = a.user_id`
-	var conds []string
-	var args []any
-	if accountID > 0 {
-		conds = append(conds, `a.account_id=?`)
-		args = append(args, accountID)
-	}
-	if action != "" {
-		conds = append(conds, `a.action=?`)
-		args = append(args, action)
-	}
-	if entityType != "" {
-		conds = append(conds, `a.entity_type=?`)
-		args = append(args, entityType)
-	}
-	if len(conds) > 0 {
-		q += ` WHERE ` + strings.Join(conds, ` AND `)
-	}
-	q += ` ORDER BY a.created_at DESC, a.id DESC LIMIT ?`
-	args = append(args, limit)
-	rows, err := p.DB.Query(q, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []AuditEntry
-	for rows.Next() {
-		var e AuditEntry
-		var uid sql.NullInt64
-		var dj sql.NullString
-		if err := rows.Scan(&e.ID, &uid, &e.UserLogin, &e.ActorKind, &e.Action, &e.EntityType, &e.EntityID, &dj, &e.CreatedAt); err != nil {
-			return nil, err
-		}
-		if uid.Valid {
-			e.UserID = &uid.Int64
-		}
-		if dj.Valid {
-			e.DetailJSON = &dj.String
-		}
-		out = append(out, e)
-	}
-	if out == nil {
-		out = []AuditEntry{}
-	}
-	return out, rows.Err()
-}
 
 func (p *Platform) RetentionLoop(ctx context.Context) {
 	t := time.NewTicker(1 * time.Hour)

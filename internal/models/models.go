@@ -24,6 +24,9 @@ type Device struct {
 	AccessTokenHash string   `json:"-"`
 	TokenPrefix     string   `json:"token_prefix"`
 	Status          string   `json:"status"`
+	// Transports lists the live sessions ("mqtt", "coap"). Filled by the device
+	// list query only; not stored.
+	Transports      []string `json:"transports,omitempty"`
 	LastSeenAt      *int64   `json:"last_seen_at"`
 	LastIP          string   `json:"last_ip"`
 	FwVersion       string   `json:"fw_version"`

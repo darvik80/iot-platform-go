@@ -639,12 +639,50 @@ func (s *Server) deleteProduct(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// listDevices supports paging with limit/offset (max 1000; omitted = all) and
+// returns the total match count in X-Total-Count. Filters: product_id, status,
+// q (id/name/product), tag, transport (mqtt|coap|none), stale_secs, and sort
+// (device_id|name|product|status|fw_version|last_seen|updated) with dir=asc|desc.
 func (s *Server) listDevices(w http.ResponseWriter, r *http.Request) {
-	list, err := s.Plat.ListDevices(accountFrom(r.Context()), r.URL.Query().Get("product_id"), r.URL.Query().Get("status"), r.URL.Query().Get("q"))
+	qs := r.URL.Query()
+	limit, _ := strconv.Atoi(qs.Get("limit"))
+	if limit > 1000 {
+		limit = 1000
+	}
+	offset, _ := strconv.Atoi(qs.Get("offset"))
+	stale, _ := strconv.ParseInt(qs.Get("stale_secs"), 10, 64)
+	transport := strings.TrimSpace(qs.Get("transport"))
+	switch transport {
+	case "", "mqtt", "coap", "none":
+	default:
+		writeErr(w, http.StatusBadRequest, "transport must be mqtt, coap or none")
+		return
+	}
+	sortKey := strings.TrimSpace(qs.Get("sort"))
+	if !services.ValidDeviceSort(sortKey) {
+		writeErr(w, http.StatusBadRequest, "unsupported sort")
+		return
+	}
+	groupID, _ := strconv.ParseInt(qs.Get("group_id"), 10, 64)
+	list, total, err := s.Plat.QueryDevices(services.DeviceQuery{
+		AccountID: accountFrom(r.Context()),
+		ProductID: qs.Get("product_id"),
+		Status:    qs.Get("status"),
+		Search:    qs.Get("q"),
+		Tag:       qs.Get("tag"),
+		Transport: transport,
+		GroupID:   groupID,
+		StaleSecs: stale,
+		Sort:      sortKey,
+		Desc:      qs.Get("dir") == "desc",
+		Limit:     limit,
+		Offset:    offset,
+	})
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	w.Header().Set("X-Total-Count", strconv.Itoa(total))
 	writeJSON(w, http.StatusOK, list)
 }
 
@@ -1064,11 +1102,26 @@ func (s *Server) listAuditLog(w http.ResponseWriter, r *http.Request) {
 	if entityType == "" {
 		entityType = strings.TrimSpace(r.URL.Query().Get("type"))
 	}
-	list, err := s.Plat.ListAuditLog(accountFrom(r.Context()), action, entityType, limit)
+	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
+	userID, _ := strconv.ParseInt(r.URL.Query().Get("user_id"), 10, 64)
+	from, _ := strconv.ParseInt(r.URL.Query().Get("from"), 10, 64)
+	to, _ := strconv.ParseInt(r.URL.Query().Get("to"), 10, 64)
+	list, total, err := s.Plat.QueryAuditLog(services.AuditQuery{
+		AccountID:  accountFrom(r.Context()),
+		Action:     action,
+		EntityType: entityType,
+		UserID:     userID,
+		From:       from,
+		To:         to,
+		Search:     r.URL.Query().Get("q"),
+		Limit:      limit,
+		Offset:     offset,
+	})
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	w.Header().Set("X-Total-Count", strconv.Itoa(total))
 	writeJSON(w, http.StatusOK, list)
 }
 
