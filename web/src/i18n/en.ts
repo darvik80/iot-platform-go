@@ -445,7 +445,7 @@ export const en: Record<string, string> = {
   'events.kind': 'Kind',
   'events.kindEvent': 'Event',
   'events.kindLog': 'Log',
-  'events.source': 'Type / module',
+  'events.source': 'Module',
   'events.noItems': 'Nothing yet. Events appear on online/offline and firmware changes; logs appear when collection is enabled on a device.',
 
   // ── Logs ────────────────────────────────────────────────────────────
