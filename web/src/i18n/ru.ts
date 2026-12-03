@@ -352,6 +352,8 @@ export const ru: Record<string, string> = {
   'device.deleteDevice': 'Удалить устройство',
   'device.deleteConfirm': 'Удалить устройство?',
   'device.autoOta': 'Авто-OTA (устройство)',
+  'device.collectLogs': 'Сбор логов (debug)',
+  'device.logLevelDefault': 'уровень: по умолч.',
   'device.firmware': 'Прошивка',
   'device.notifyThisDevice': 'Уведомить устройство',
   'device.deviceOffline': 'Устройство не в сети — задача будет ожидать переподключения.',

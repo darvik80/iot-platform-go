@@ -6,7 +6,7 @@ import (
 	"cogitor-iot-platform/internal/config"
 )
 
-func TestStoreLogsDeduplicates(t *testing.T) {
+func TestStoreLogsRespectsCollectLogsAndDeduplicates(t *testing.T) {
 	p := newTestPlatform(t, config.Config{})
 	prod, err := p.CreateProduct(1, ProductInput{ProductID: "esp", Name: "ESP"})
 	if err != nil {
@@ -16,8 +16,31 @@ func TestStoreLogsDeduplicates(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if dev.CollectLogs {
+		t.Fatal("collect_logs must be disabled by default")
+	}
 
 	payload := []byte(`{"ts":1700000000000,"level":"info","module":"wifi","message":"connected"}`)
+	if err := p.StoreLogs(dev, payload); err != nil {
+		t.Fatal(err)
+	}
+	logs, err := p.ListLogs(1, dev.ID, "", 0, 0, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(logs) != 0 {
+		t.Fatalf("want 0 logs when collect_logs is false, got %d", len(logs))
+	}
+
+	on := true
+	dev, err = p.UpdateDevice(dev.ID, DeviceInput{Name: dev.Name, Description: dev.Description, CollectLogs: &on})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !dev.CollectLogs {
+		t.Fatal("collect_logs should be enabled after UpdateDevice")
+	}
+
 	if err := p.StoreLogs(dev, payload); err != nil {
 		t.Fatal(err)
 	}
@@ -26,7 +49,7 @@ func TestStoreLogsDeduplicates(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	logs, err := p.ListLogs(1, dev.ID, "", 0, 0, 50)
+	logs, err = p.ListLogs(1, dev.ID, "", 0, 0, 50)
 	if err != nil {
 		t.Fatal(err)
 	}

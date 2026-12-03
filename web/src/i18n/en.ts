@@ -352,6 +352,8 @@ export const en: Record<string, string> = {
   'device.deleteDevice': 'Delete device',
   'device.deleteConfirm': 'Delete device?',
   'device.autoOta': 'Auto-OTA (device)',
+  'device.collectLogs': 'Collect logs (debug)',
+  'device.logLevelDefault': 'level: default',
   'device.firmware': 'Firmware',
   'device.notifyThisDevice': 'Notify this device',
   'device.deviceOffline': 'Device offline — job will stay pending until it reconnects.',

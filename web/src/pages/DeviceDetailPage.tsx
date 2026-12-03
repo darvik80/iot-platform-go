@@ -281,6 +281,53 @@ export function DeviceDetailPage() {
               {t('device.autoOta')}
             </label>
           </div>
+          <div className="form-check mb-0">
+            <input
+              className="form-check-input"
+              type="checkbox"
+              id="dev-collect-logs"
+              checked={!!d.collect_logs}
+              onChange={async (e) => {
+                try {
+                  await api(`/devices/${d.id}`, {
+                    method: 'PUT',
+                    body: JSON.stringify({ name: d.name, description: d.description || '', collect_logs: e.target.checked }),
+                  });
+                  await load();
+                } catch (err) {
+                  toast.error(errorMsg(err));
+                }
+              }}
+            />
+            <label className="form-check-label small" htmlFor="dev-collect-logs">
+              {t('device.collectLogs')}
+            </label>
+          </div>
+          {d.collect_logs && (
+            <select
+              className="form-select form-select-sm"
+              style={{ width: 'auto' }}
+              value={d.log_level || ''}
+              onChange={async (e) => {
+                try {
+                  await api(`/devices/${d.id}`, {
+                    method: 'PUT',
+                    body: JSON.stringify({ name: d.name, description: d.description || '', log_level: e.target.value }),
+                  });
+                  await load();
+                } catch (err) {
+                  toast.error(errorMsg(err));
+                }
+              }}
+            >
+              <option value="">{t('device.logLevelDefault')}</option>
+              {['trace', 'debug', 'info', 'warn', 'crit'].map((lvl) => (
+                <option key={lvl} value={lvl}>
+                  {lvl}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
         <div className="row g-2 align-items-end mb-2">
           <div className="col-md-6">

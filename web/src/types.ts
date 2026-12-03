@@ -100,6 +100,8 @@ export interface Device {
   topic_style: string;
   fw_version?: string;
   auto_ota?: boolean;
+  collect_logs?: boolean;
+  log_level?: string;
   last_seen_at?: number | null;
   enabled?: boolean;
 }

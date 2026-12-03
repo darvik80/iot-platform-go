@@ -47,6 +47,8 @@ type DeviceUpdate struct {
 	TopicStyle  *string
 	AlinkSecret *string
 	AutoOTA     *bool
+	CollectLogs *bool
+	LogLevel    *string
 }
 
 // ProductUpdate is a partial product update: nil fields are left unchanged.

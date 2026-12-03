@@ -130,7 +130,7 @@ func (p *Platform) ListEvents(accountID int64, devicePK int64, severity string, 
 }
 
 func (p *Platform) StoreLogs(d *models.Device, payload []byte) error {
-	if p.SeenRecently(d.AccountID, d.ID, protocol.BusLog, payload, 2*time.Second) {
+	if d == nil || !d.CollectLogs {
 		return nil
 	}
 	var items []struct {
@@ -154,6 +154,18 @@ func (p *Platform) StoreLogs(d *models.Device, payload []byte) error {
 			return err
 		}
 		items = append(items, one)
+	}
+	// Deduplicate QoS 1 retransmissions only when the payload carries an explicit
+	// timestamp; repeated messages without ts are distinct log lines.
+	hasExplicitTS := false
+	for _, it := range items {
+		if it.TS > 0 {
+			hasExplicitTS = true
+			break
+		}
+	}
+	if hasExplicitTS && p.SeenRecently(d.AccountID, d.ID, protocol.BusLog, payload, 2*time.Second) {
+		return nil
 	}
 	now := db.NowMS()
 	for _, it := range items {
@@ -181,12 +193,13 @@ func (p *Platform) ListLogs(accountID int64, devicePK int64, level string, from,
 	if limit <= 0 {
 		limit = 200
 	}
-	if to == 0 {
-		to = db.NowMS()
-	}
 	q := `SELECT l.id, l.device_pk, pr.product_id, d.device_id, l.level, l.module, l.code, l.message, l.context_json, l.ts, l.ingested_at
-		FROM device_logs l JOIN devices d ON d.id=l.device_pk JOIN products pr ON pr.id=d.product_pk WHERE l.ts>=? AND l.ts<=?`
-	args := []any{from, to}
+		FROM device_logs l JOIN devices d ON d.id=l.device_pk JOIN products pr ON pr.id=d.product_pk WHERE l.ts>=?`
+	args := []any{from}
+	if to > 0 {
+		q += ` AND l.ts<=?`
+		args = append(args, to)
+	}
 	if accountID > 0 {
 		q += ` AND pr.account_id=?`
 		args = append(args, accountID)

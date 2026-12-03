@@ -90,7 +90,10 @@ func (p *Platform) SetHub(h Hub)                 { p.Hub = h }
 
 const deviceSelect = `SELECT d.id, d.product_pk, pr.product_id, d.device_id, d.name, d.description, d.tags,
 	       d.access_token_hash, d.token_prefix, d.status, d.last_seen_at, d.last_ip, d.fw_version,
-	       d.topic_style, d.alink_secret, COALESCE(d.auto_ota,1), d.enabled, COALESCE(pr.account_id,0), COALESCE(a.slug,''),
+	       d.topic_style, d.alink_secret, COALESCE(d.auto_ota,1),
+	       COALESCE((SELECT value_json FROM device_attributes_desired WHERE device_pk = d.id AND key = 'logsEnabled'), 'false'),
+	       COALESCE((SELECT value_json FROM device_attributes_desired WHERE device_pk = d.id AND key = 'logLevel'), ''),
+	       d.enabled, COALESCE(pr.account_id,0), COALESCE(a.slug,''),
 	       d.created_at, d.updated_at
 	FROM devices d JOIN products pr ON pr.id = d.product_pk LEFT JOIN accounts a ON a.id = pr.account_id`
 
@@ -444,8 +447,9 @@ func scanDevice(row interface{ Scan(dest ...any) error }) (*models.Device, error
 	var alinkSecret sql.NullString
 	var lastSeen sql.NullInt64
 	var enabled, autoOTA int
+	var logsEnabledJSON, logLevelJSON string
 	err := row.Scan(&d.ID, &d.ProductPK, &d.ProductID, &d.DeviceID, &d.Name, &d.Description, &tags,
-		&tokenHash, &d.TokenPrefix, &d.Status, &lastSeen, &d.LastIP, &d.FwVersion, &d.TopicStyle, &alinkSecret, &autoOTA, &enabled,
+		&tokenHash, &d.TokenPrefix, &d.Status, &lastSeen, &d.LastIP, &d.FwVersion, &d.TopicStyle, &alinkSecret, &autoOTA, &logsEnabledJSON, &logLevelJSON, &enabled,
 		&d.AccountID, &d.AccountSlug, &d.CreatedAt, &d.UpdatedAt)
 	if err != nil {
 		return nil, err
@@ -455,6 +459,13 @@ func scanDevice(row interface{ Scan(dest ...any) error }) (*models.Device, error
 	d.AlinkSecret = alinkSecret.String
 	d.LastSeenAt = nullInt64(lastSeen)
 	d.AutoOTA = autoOTA == 1
+	d.CollectLogs = logsEnabledJSON == "true"
+	if logLevelJSON != "" {
+		var lvl string
+		if json.Unmarshal([]byte(logLevelJSON), &lvl) == nil {
+			d.LogLevel = lvl
+		}
+	}
 	d.Enabled = enabled == 1
 	return &d, nil
 }

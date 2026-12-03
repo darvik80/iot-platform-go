@@ -192,9 +192,24 @@ func TestIngestShortEvent(t *testing.T) {
 func TestIngestShortLogs(t *testing.T) {
 	b, plat, alice, _ := newIngestBroker(t)
 
+	// Disabled by default: logs must be ignored.
+	b.handle("v1/me/l", []byte(`[{"ts":1,"level":"info","module":"wifi","code":"W1","message":"up","context":{"rssi":-60}}]`), "lamp.l1")
+	logs, err := plat.ListLogs(0, alice.ID, "", 0, 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(logs) != 0 {
+		t.Fatalf("want 0 logs while collect_logs=false, got %d", len(logs))
+	}
+
+	on := true
+	if _, err := plat.UpdateDevice(alice.ID, services.DeviceInput{Name: alice.Name, Description: alice.Description, CollectLogs: &on}); err != nil {
+		t.Fatal(err)
+	}
+
 	b.handle("v1/me/l", []byte(`[{"ts":1,"level":"info","module":"wifi","code":"W1","message":"up","context":{"rssi":-60}}]`), "lamp.l1")
 
-	logs, err := plat.ListLogs(0, alice.ID, "", 0, 0, 10)
+	logs, err = plat.ListLogs(0, alice.ID, "", 0, 0, 10)
 	if err != nil {
 		t.Fatal(err)
 	}

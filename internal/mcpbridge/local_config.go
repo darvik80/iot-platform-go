@@ -41,12 +41,22 @@ func (l *Local) UpdateDevice(_ context.Context, id int64, u DeviceUpdate) (any, 
 	if u.AutoOTA != nil {
 		autoOTA = *u.AutoOTA
 	}
+	collectLogs := cur.CollectLogs
+	if u.CollectLogs != nil {
+		collectLogs = *u.CollectLogs
+	}
+	logLevel := cur.LogLevel
+	if u.LogLevel != nil {
+		logLevel = *u.LogLevel
+	}
 	in := services.DeviceInput{
 		Name:        cur.Name,
 		Description: cur.Description,
 		Tags:        cur.Tags,
 		TopicStyle:  cur.TopicStyle,
 		AutoOTA:     &autoOTA,
+		CollectLogs: &collectLogs,
+		LogLevel:    &logLevel,
 	}
 	if u.Name != nil {
 		in.Name = *u.Name

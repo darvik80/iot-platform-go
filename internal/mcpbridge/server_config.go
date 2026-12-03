@@ -29,6 +29,8 @@ type createDeviceIn struct {
 	TopicStyle  string   `json:"topic_style,omitempty" jsonschema:"short|alink|thingsboard (default: product topic_style_default)"`
 	AlinkSecret string   `json:"alink_secret,omitempty" jsonschema:"required for alink topic style"`
 	AutoOTA     *bool    `json:"auto_ota,omitempty"`
+	CollectLogs *bool    `json:"collect_logs,omitempty" jsonschema:"collect device logs (debug, off by default)"`
+	LogLevel    *string  `json:"log_level,omitempty" jsonschema:"optional log level: trace|debug|info|warn|crit"`
 }
 
 type updateDeviceIn struct {
@@ -41,6 +43,8 @@ type updateDeviceIn struct {
 	TopicStyle  string   `json:"topic_style,omitempty"`
 	AlinkSecret string   `json:"alink_secret,omitempty"`
 	AutoOTA     *bool    `json:"auto_ota,omitempty"`
+	CollectLogs *bool    `json:"collect_logs,omitempty" jsonschema:"collect device logs (debug)"`
+	LogLevel    *string  `json:"log_level,omitempty" jsonschema:"optional log level: trace|debug|info|warn|crit (empty clears)"`
 }
 
 type setDeviceEnabledIn struct {
@@ -94,6 +98,8 @@ func registerConfigTools(s *mcp.Server, backend Backend) {
 			TopicStyle:  in.TopicStyle,
 			AlinkSecret: in.AlinkSecret,
 			AutoOTA:     in.AutoOTA,
+			CollectLogs: in.CollectLogs,
+			LogLevel:    in.LogLevel,
 		})
 		if err != nil {
 			return errResult(err), nil, nil
@@ -116,6 +122,8 @@ func registerConfigTools(s *mcp.Server, backend Backend) {
 			TopicStyle:  optString(in.TopicStyle),
 			AlinkSecret: optString(in.AlinkSecret),
 			AutoOTA:     in.AutoOTA,
+			CollectLogs: in.CollectLogs,
+			LogLevel:    in.LogLevel,
 		})
 		if err != nil {
 			return errResult(err), nil, nil

@@ -83,7 +83,9 @@ func (b *Broker) handle(topic string, payload []byte, userID string) {
 	case protocol.KindOTAProgress:
 		_ = b.plat.HandleOTAProgress(dev, payload)
 	case protocol.KindLogs:
-		_ = b.plat.StoreLogs(dev, payload)
+		if err := b.plat.StoreLogs(dev, payload); err != nil {
+			b.note("warn", "store_logs", "", userID, "", topic, err.Error(), len(payload))
+		}
 	default:
 		b.note("debug", "unhandled", "", userID, "", topic, kind, len(payload))
 	}

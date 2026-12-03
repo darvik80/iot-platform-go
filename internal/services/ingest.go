@@ -327,6 +327,11 @@ func (p *Platform) SetDesired(d *models.Device, attrs map[string]any, publish bo
 	if err := tx.Commit(); err != nil {
 		return err
 	}
+	if _, ok := attrs["logsEnabled"]; ok {
+		_ = p.ReloadDeviceMaps()
+	} else if _, ok := attrs["logLevel"]; ok {
+		_ = p.ReloadDeviceMaps()
+	}
 	if publish && p.Pub != nil {
 		b, _ := json.Marshal(attrs)
 		_ = p.publishDown(d, protocol.CapAttributes, protocol.OpUpdate, b)
