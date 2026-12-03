@@ -184,11 +184,13 @@ export interface EventRow {
 
 export interface LogRow {
   id: number;
+  device_pk?: number;
   ts: number;
   level: string;
   product_id: string;
   device_id: string;
   module: string;
+  code?: string;
   message: string;
 }
 

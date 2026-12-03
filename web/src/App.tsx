@@ -36,7 +36,6 @@ const DeviceDetailPage = lazy(() => import('./pages/DeviceDetailPage').then((m) 
 const ProductsPage = lazy(() => import('./pages/ProductsPage').then((m) => ({ default: m.ProductsPage })));
 const ProductDetailPage = lazy(() => import('./pages/ProductDetailPage').then((m) => ({ default: m.ProductDetailPage })));
 const EventsPage = lazy(() => import('./pages/EventsPage').then((m) => ({ default: m.EventsPage })));
-const LogsPage = lazy(() => import('./pages/LogsPage').then((m) => ({ default: m.LogsPage })));
 const OtaPage = lazy(() => import('./pages/OtaPage').then((m) => ({ default: m.OtaPage })));
 const AuditLogPage = lazy(() => import('./pages/AuditLogPage').then((m) => ({ default: m.AuditLogPage })));
 const DocsPage = lazy(() => import('./pages/DocsPage').then((m) => ({ default: m.DocsPage })));
@@ -82,7 +81,7 @@ export default function App() {
           <Route path="/products" element={<ProductsPage />} />
           <Route path="/products/:id" element={<ProductDetailPage />} />
           <Route path="/events" element={<EventsPage />} />
-          <Route path="/logs" element={<LogsPage />} />
+          <Route path="/logs" element={<Navigate to="/events" replace />} />
           <Route path="/ota" element={<OtaPage />} />
           <Route path="/audit" element={<AuditLogPage />} />
           <Route path="/docs" element={<DocsPage />} />

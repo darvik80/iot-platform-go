@@ -14,7 +14,6 @@ const NAV: [string, string][] = [
   ['/device-groups', 'nav.deviceGroups'],
   ['/monitoring', 'nav.monitoring'],
   ['/events', 'nav.events'],
-  ['/logs', 'nav.logs'],
   ['/ota', 'nav.ota'],
   ['/docs', 'nav.docs'],
   ['/settings', 'nav.settings'],
