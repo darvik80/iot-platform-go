@@ -72,8 +72,8 @@ export function LogsPage() {
             </tr>
           </thead>
           <tbody>
-            {logs.map((l, i) => (
-              <tr key={i}>
+            {logs.map((l) => (
+              <tr key={l.id}>
                 <td className="mono small">{new Date(l.ts).toLocaleString()}</td>
                 <td><SeverityBadge value={l.level} /></td>
                 <td className="mono">

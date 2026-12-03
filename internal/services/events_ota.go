@@ -130,6 +130,9 @@ func (p *Platform) ListEvents(accountID int64, devicePK int64, severity string, 
 }
 
 func (p *Platform) StoreLogs(d *models.Device, payload []byte) error {
+	if p.SeenRecently(d.AccountID, d.ID, protocol.BusLog, payload, 2*time.Second) {
+		return nil
+	}
 	var items []struct {
 		TS      int64          `json:"ts"`
 		Level   string         `json:"level"`
