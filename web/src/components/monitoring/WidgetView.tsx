@@ -19,9 +19,13 @@ export function WidgetView({ widget, result }: { widget: Widget; result: QueryRe
   const value = (v: Point['value'] | undefined) => formatValue(v, lang, t('common.noData'), t('common.yes'), t('common.no'));
   const time = (ts: number) => new Date(ts).toLocaleString(lang);
   const statTime = (ts: number) => new Date(ts).toLocaleString(lang, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const allRows = data.series
+    .flatMap(s => s.points.map(p => ({ id: sourceId(s), label: s.label || s.key, ts: p.ts, value: p.value })))
+    .sort((a, b) => b.ts - a.ts);
+  const tableRows = type.view === 'table' ? allRows : allRows.slice(0, 10);
   const table = <div className="table-responsive monitoring-data-table"><table className="table table-sm mb-0">
     <caption>{widget.title}</caption><thead><tr><th>{t('monitoring.source')}</th><th>{t('common.time')}</th><th>{t('monitoring.value')}</th></tr></thead>
-    <tbody>{data.series.flatMap(s => [...s.points].sort((a, b) => b.ts - a.ts).map((p, i) => <tr key={`${sourceId(s)}-${i}`}><td>{s.label || s.key}</td><td>{time(p.ts)}</td><td className="mono">{value(p.value)}</td></tr>))}</tbody>
+    <tbody>{tableRows.map((r, i) => <tr key={`${r.id}-${r.ts}-${i}`}><td>{r.label}</td><td>{time(r.ts)}</td><td className="mono">{value(r.value)}</td></tr>)}</tbody>
   </table></div>;
   if (!data.series.some(s => s.points.length)) return <p className="muted py-4 text-center">{t('monitoring.noSamples')}</p>;
   return <>
