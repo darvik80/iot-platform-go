@@ -7,7 +7,8 @@ import { formatAge } from '../utils/format';
 import { useT } from '../i18n/I18nContext';
 import type { MQTTStatus } from '../types';
 
-export function MqttPage() {
+// MqttPanel is the MQTT tab of the Transport page (see TransportPage).
+export function MqttPanel() {
   const t = useT();
   const [st, setSt] = useState<MQTTStatus | null>(null);
   const [error, setError] = useState('');
@@ -37,7 +38,6 @@ export function MqttPage() {
 
   return (
     <div>
-      <h1 className="h3 mb-3">{t('mqtt.title')}</h1>
       {error && <div className="alert alert-danger py-2">{error}</div>}
       <div className="row g-3 mb-4">
         <div className="col-6 col-md-3">

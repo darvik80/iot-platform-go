@@ -169,8 +169,10 @@ export const en: Record<string, string> = {
   'monitoring.state.disabled': 'Disabled',
   // ── Navigation ──────────────────────────────────────────────────────
   'nav.overview': 'Overview',
+  'nav.transport': 'Transport',
   'nav.mqtt': 'MQTT',
   'nav.coap': 'CoAP',
+  'transport.description': 'Device connections over MQTT and CoAP: live sessions and recent transport events.',
   'nav.products': 'Products',
   'nav.devices': 'Devices',
   'nav.events': 'Events & logs',

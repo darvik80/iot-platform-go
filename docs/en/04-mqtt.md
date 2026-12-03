@@ -408,7 +408,7 @@ This is the native model. `alink` devices authenticate with an HMAC signature of
 
 ## Monitoring
 
-Dashboard **MQTT** page (`GET /api/v1/mqtt`): live sessions (client id, username, IP, subscriptions) and an in-memory event trail (auth, connect/disconnect, ACL deny, ingest, publish).
+Dashboard **Transport → MQTT** tab (`GET /api/v1/mqtt`): live sessions (client id, username, IP, subscriptions) and an in-memory event trail (auth, connect/disconnect, ACL deny, ingest, publish).
 
 Stdout logs (`slog`, `LOG_LEVEL`, default Info): `connect`, `disconnect`, `auth_fail`, `acl_deny`, `subscribe`, `ingest`, `command`, downlink `publish`. Docker: `docker logs -f <platform-container>`.
 

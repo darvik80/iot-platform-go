@@ -692,7 +692,7 @@ See the [monitoring guide](docs/en/11-operations.md#monitoring) for setup, timin
 
 ### MQTT diagnostics
 
-The **MQTT** page shows:
+The **Transport → MQTT** tab shows:
 - Broker status (listening / down)
 - Connected clients (kind, username, remote IP, subscriptions)
 - Real-time broker event trail (auth, connect/disconnect, ACL deny, ingest, publish)

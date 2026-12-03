@@ -30,8 +30,7 @@ function lazy<T extends ComponentType<object>>(load: () => Promise<{ default: T 
 const OverviewPage = lazy(() => import('./pages/OverviewPage').then((m) => ({ default: m.OverviewPage })));
 const MonitoringPage = lazy(() => import('./pages/MonitoringPage').then((m) => ({ default: m.MonitoringPage })));
 const DeviceGroupsPage = lazy(() => import('./pages/DeviceGroupsPage').then((m) => ({ default: m.DeviceGroupsPage })));
-const MqttPage = lazy(() => import('./pages/MqttPage').then((m) => ({ default: m.MqttPage })));
-const CoapPage = lazy(() => import('./pages/CoapPage').then((m) => ({ default: m.CoapPage })));
+const TransportPage = lazy(() => import('./pages/TransportPage').then((m) => ({ default: m.TransportPage })));
 const DevicesPage = lazy(() => import('./pages/DevicesPage').then((m) => ({ default: m.DevicesPage })));
 const DeviceDetailPage = lazy(() => import('./pages/DeviceDetailPage').then((m) => ({ default: m.DeviceDetailPage })));
 const ProductsPage = lazy(() => import('./pages/ProductsPage').then((m) => ({ default: m.ProductsPage })));
@@ -76,8 +75,10 @@ export default function App() {
           <Route path="/" element={<OverviewPage />} />
           <Route path="/monitoring" element={<MonitoringPage />} />
           <Route path="/device-groups" element={<DeviceGroupsPage />} />
-          <Route path="/mqtt" element={<MqttPage />} />
-          <Route path="/coap" element={<CoapPage />} />
+          <Route path="/transport" element={<TransportPage />} />
+          {/* Old per-protocol pages now live as tabs of /transport; keep the links working. */}
+          <Route path="/mqtt" element={<Navigate to="/transport?tab=mqtt" replace />} />
+          <Route path="/coap" element={<Navigate to="/transport?tab=coap" replace />} />
           <Route path="/devices" element={<DevicesPage />} />
           <Route path="/devices/:id" element={<DeviceDetailPage />} />
           <Route path="/products" element={<ProductsPage />} />

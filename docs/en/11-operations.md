@@ -262,7 +262,7 @@ docker run ... -e LOG_LEVEL=debug ...
 docker logs -f iot-platform-go
 ```
 
-Dashboard → **MQTT** shows live sessions and broker event trail.
+Dashboard → **Transport** → **MQTT** shows live sessions and broker event trail; the **CoAP** tab shows CoAP listeners, active devices and events.
 
 ---
 

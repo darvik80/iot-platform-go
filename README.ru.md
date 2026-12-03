@@ -587,7 +587,7 @@ make build-linux
 
 ### Диагностика MQTT
 
-Страница **MQTT** показывает:
+Вкладка **MQTT** раздела **Транспорт** показывает:
 - Статус брокера (listening / down)
 - Подключённых клиентов (тип, username, IP, подписки)
 - Ленту событий брокера в реальном времени (auth, connect/disconnect, ACL deny, ingest, publish)

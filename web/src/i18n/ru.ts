@@ -169,8 +169,10 @@ export const ru: Record<string, string> = {
   'monitoring.state.disabled': 'Отключено',
   // ── Навигация ───────────────────────────────────────────────────────
   'nav.overview': 'Обзор',
+  'nav.transport': 'Транспорт',
   'nav.mqtt': 'MQTT',
   'nav.coap': 'CoAP',
+  'transport.description': 'Подключения устройств по MQTT и CoAP: активные сессии и последние события транспорта.',
   'nav.products': 'Продукты',
   'nav.devices': 'Устройства',
   'nav.events': 'События и логи',

@@ -414,7 +414,7 @@ OTA-команда (`code: "1000"` — обновление, `"-1"` — отме
 
 ## Мониторинг
 
-Страница **MQTT** в дашборде (`GET /api/v1/mqtt`): активные сессии (client id, username, IP, подписки) и лента событий (авторизация, connect/disconnect, ACL deny, ingest, publish).
+Вкладка **MQTT** раздела **Транспорт** в дашборде (`GET /api/v1/mqtt`): активные сессии (client id, username, IP, подписки) и лента событий (авторизация, connect/disconnect, ACL deny, ingest, publish).
 
 Логи в stdout (`slog`, `LOG_LEVEL`, по умолчанию Info): `connect`, `disconnect`, `auth_fail`, `acl_deny`, `subscribe`, `ingest`, `command`, downlink `publish`. Docker: `docker logs -f <platform-container>`.
 
