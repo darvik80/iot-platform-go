@@ -106,9 +106,12 @@ function NavItems({ onNavigate }: { onNavigate?: () => void }) {
       <AccountSwitcher />
       <nav className="flex-grow-1 mt-2">
         {groups.map((group, index) => (
-          <div key={index} className="nav-group mb-2">
+          <div key={index} className={`nav-group mb-2${group.heading ? ' border-top border-secondary pt-2 mt-3' : ''}`}>
             {group.heading && (
-              <div className="muted text-uppercase px-2 mt-3 mb-1" style={{ fontSize: '0.68rem', letterSpacing: '.08em' }}>
+              <div
+                className="fw-semibold text-uppercase text-light px-2 mb-1"
+                style={{ fontSize: '0.72rem', letterSpacing: '.1em', opacity: 0.7, cursor: 'default', userSelect: 'none' }}
+              >
                 {t(group.heading)}
               </div>
             )}
