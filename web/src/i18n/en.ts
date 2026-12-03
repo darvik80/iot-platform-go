@@ -481,6 +481,9 @@ export const en: Record<string, string> = {
   'audit.entityType': 'Entity Type',
   'audit.entityId': 'Entity ID',
   'audit.details': 'Details',
+  'audit.allActions': 'All actions',
+  'audit.allTypes': 'All types',
+  'audit.noEntries': 'No audit entries found.',
 
   // ── User Widget ─────────────────────────────────────────────────────
   'widget.profile': 'Profile',

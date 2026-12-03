@@ -327,19 +327,32 @@ type AuditEntry struct {
 	CreatedAt  int64   `json:"created_at"`
 }
 
-// ListAuditLog returns the most recent audit entries for the given account.
-func (p *Platform) ListAuditLog(accountID int64, limit int) ([]AuditEntry, error) {
+// ListAuditLog returns the most recent audit entries for the given account,
+// optionally filtered by action and/or entity_type.
+func (p *Platform) ListAuditLog(accountID int64, action, entityType string, limit int) ([]AuditEntry, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 100
 	}
 	q := `SELECT a.id, a.user_id, COALESCE(u.login,'') AS user_login, a.actor_kind, a.action, a.entity_type, a.entity_id, a.detail_json, a.created_at
 		FROM audit_log a LEFT JOIN users u ON u.id = a.user_id`
+	var conds []string
 	var args []any
 	if accountID > 0 {
-		q += ` WHERE a.account_id=?`
+		conds = append(conds, `a.account_id=?`)
 		args = append(args, accountID)
 	}
-	q += ` ORDER BY a.created_at DESC LIMIT ?`
+	if action != "" {
+		conds = append(conds, `a.action=?`)
+		args = append(args, action)
+	}
+	if entityType != "" {
+		conds = append(conds, `a.entity_type=?`)
+		args = append(args, entityType)
+	}
+	if len(conds) > 0 {
+		q += ` WHERE ` + strings.Join(conds, ` AND `)
+	}
+	q += ` ORDER BY a.created_at DESC, a.id DESC LIMIT ?`
 	args = append(args, limit)
 	rows, err := p.DB.Query(q, args...)
 	if err != nil {

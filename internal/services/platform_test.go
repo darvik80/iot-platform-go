@@ -179,16 +179,42 @@ func TestJsonValue(t *testing.T) {
 func TestAuditAndListAuditLogScoped(t *testing.T) {
 	p := newTestPlatform(t, config.Config{})
 	p.Audit(1, nil, "user", "create", "device", "esp.d1", map[string]any{"ok": true})
+	p.Audit(1, nil, "user", "login", "auth", "admin", map[string]any{"method": "password"})
+	p.Audit(1, nil, "user", "logout", "auth", "admin", nil)
 
-	entries, err := p.ListAuditLog(1, 10)
+	entries, err := p.ListAuditLog(1, "", "", 10)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) != 1 || entries[0].Action != "create" || entries[0].EntityID != "esp.d1" {
-		t.Fatalf("unexpected audit entries for account 1: %+v", entries)
+	if len(entries) != 3 {
+		t.Fatalf("expected 3 audit entries for account 1, got %d: %+v", len(entries), entries)
 	}
 
-	other, err := p.ListAuditLog(2, 10)
+	byAction, err := p.ListAuditLog(1, "login", "", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(byAction) != 1 || byAction[0].Action != "login" || byAction[0].EntityType != "auth" {
+		t.Fatalf("unexpected login filter result: %+v", byAction)
+	}
+
+	byType, err := p.ListAuditLog(1, "", "auth", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(byType) != 2 {
+		t.Fatalf("expected 2 auth entries, got %d: %+v", len(byType), byType)
+	}
+
+	byBoth, err := p.ListAuditLog(1, "create", "device", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(byBoth) != 1 || byBoth[0].EntityID != "esp.d1" {
+		t.Fatalf("unexpected action+type filter result: %+v", byBoth)
+	}
+
+	other, err := p.ListAuditLog(2, "", "", 10)
 	if err != nil {
 		t.Fatal(err)
 	}

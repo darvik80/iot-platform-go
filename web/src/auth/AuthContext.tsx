@@ -41,7 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [activeAccountId, setActiveAccountId] = useState(0);
   const [setupNeeded, setSetupNeeded] = useState(false);
 
-  const logout = useCallback(() => {
+  const clearSession = useCallback(() => {
     setToken('');
     localStorage.removeItem(WIFI_STORAGE_KEY);
     setTok('');
@@ -51,6 +51,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setActiveAccountId(0);
     platformWS.close();
   }, []);
+
+  const logout = useCallback(() => {
+    const current = getToken();
+    if (current) {
+      void fetch('/api/v1/auth/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${current}` },
+      }).catch(() => {});
+    }
+    clearSession();
+  }, [clearSession]);
 
   const refreshMe = useCallback(async () => {
     const me = await api<MeResponse>('/me');
@@ -101,8 +112,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
-    return onUnauthorized(() => logout());
-  }, [logout]);
+    return onUnauthorized(() => clearSession());
+  }, [clearSession]);
 
   // The token lives in localStorage shared by all tabs: follow sign-in, sign-out and
   // account switches made in another tab instead of showing the old account's data.
@@ -110,16 +121,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const onStorage = (e: StorageEvent) => {
       if (e.key !== 'token' || e.newValue === e.oldValue) return;
       if (!e.newValue) {
-        logout();
+        clearSession();
         return;
       }
       setTok(e.newValue);
       platformWS.connect(e.newValue);
-      void refreshMe().catch(() => logout());
+      void refreshMe().catch(() => clearSession());
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
-  }, [logout, refreshMe]);
+  }, [clearSession, refreshMe]);
 
   useEffect(() => {
     (async () => {

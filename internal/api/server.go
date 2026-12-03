@@ -128,6 +128,7 @@ func (s *Server) Router() http.Handler {
 			r.Get("/me", s.me)
 			r.Get("/me/accounts", s.listMyAccounts)
 			r.Post("/auth/switch-account", s.switchAccount)
+			r.Post("/auth/logout", s.logout)
 			r.Get("/me/tokens", s.listAPITokens)
 			r.Post("/me/tokens", s.createAPIToken)
 			r.Delete("/me/tokens/{id}", s.revokeAPIToken)
@@ -1071,7 +1072,12 @@ func (s *Server) listOTAJobs(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) listAuditLog(w http.ResponseWriter, r *http.Request) {
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	list, err := s.Plat.ListAuditLog(accountFrom(r.Context()), limit)
+	action := strings.TrimSpace(r.URL.Query().Get("action"))
+	entityType := strings.TrimSpace(r.URL.Query().Get("entity_type"))
+	if entityType == "" {
+		entityType = strings.TrimSpace(r.URL.Query().Get("type"))
+	}
+	list, err := s.Plat.ListAuditLog(accountFrom(r.Context()), action, entityType, limit)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return

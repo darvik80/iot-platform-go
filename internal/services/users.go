@@ -361,6 +361,7 @@ func (p *Platform) Login(identity, password string) (*models.User, string, error
 	if err != nil {
 		return nil, "", err
 	}
+	p.Audit(activeID, &u.ID, "user", "login", "auth", u.Login, map[string]any{"method": "password"})
 	return u, tok, nil
 }
 
@@ -746,6 +747,7 @@ func (p *Platform) GoogleCallback(ctx context.Context, code, state string) (*mod
 	if err != nil {
 		return nil, "", err
 	}
+	p.Audit(activeID, &u.ID, "user", "login", "auth", u.Login, map[string]any{"method": "google"})
 	return u, jwt, nil
 }
 

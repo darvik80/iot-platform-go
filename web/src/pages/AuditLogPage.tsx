@@ -4,15 +4,38 @@ import type { AuditEntry } from '../types';
 import { formatAge } from '../utils/format';
 import { useT } from '../i18n/I18nContext';
 
+const AUDIT_ACTIONS = [
+  'login',
+  'logout',
+  'create',
+  'update',
+  'delete',
+  'enable',
+  'disable',
+  'rotate_token',
+  'set_desired',
+  'rpc',
+  'ota',
+  'ota_notify',
+  'policy.update',
+] as const;
+
+const AUDIT_ENTITY_TYPES = ['auth', 'device', 'product', 'firmware', 'plugin_policy'] as const;
+
 export function AuditLogPage() {
   const t = useT();
   const [entries, setEntries] = useState<AuditEntry[]>([]);
+  const [action, setAction] = useState('');
+  const [entityType, setEntityType] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
     try {
-      const data = await api<AuditEntry[]>('/audit-log?limit=200');
+      const q = new URLSearchParams({ limit: '200' });
+      if (action) q.set('action', action);
+      if (entityType) q.set('entity_type', entityType);
+      const data = await api<AuditEntry[]>(`/audit-log?${q}`);
       setEntries(data);
       setError('');
     } catch (e) {
@@ -20,7 +43,7 @@ export function AuditLogPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [action, entityType]);
 
   useEffect(() => {
     void load();
@@ -33,6 +56,35 @@ export function AuditLogPage() {
         <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => void load()}>
           {t('common.refresh')}
         </button>
+      </div>
+
+      <div className="d-flex flex-wrap gap-2 mb-3">
+        <select
+          className="form-select form-select-sm"
+          style={{ maxWidth: 200 }}
+          value={action}
+          onChange={(e) => setAction(e.target.value)}
+        >
+          <option value="">{t('audit.allActions')}</option>
+          {AUDIT_ACTIONS.map((a) => (
+            <option key={a} value={a}>
+              {a}
+            </option>
+          ))}
+        </select>
+        <select
+          className="form-select form-select-sm"
+          style={{ maxWidth: 200 }}
+          value={entityType}
+          onChange={(e) => setEntityType(e.target.value)}
+        >
+          <option value="">{t('audit.allTypes')}</option>
+          {AUDIT_ENTITY_TYPES.map((et) => (
+            <option key={et} value={et}>
+              {et}
+            </option>
+          ))}
+        </select>
       </div>
 
       {error && <div className="alert alert-danger py-2">{error}</div>}
@@ -57,7 +109,7 @@ export function AuditLogPage() {
               {entries.length === 0 && (
                 <tr>
                   <td colSpan={7} className="muted small">
-                    No audit entries found.
+                    {t('audit.noEntries')}
                   </td>
                 </tr>
               )}

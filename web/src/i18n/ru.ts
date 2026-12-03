@@ -481,6 +481,9 @@ export const ru: Record<string, string> = {
   'audit.entityType': 'Тип сущности',
   'audit.entityId': 'ID сущности',
   'audit.details': 'Детали',
+  'audit.allActions': 'Все действия',
+  'audit.allTypes': 'Все типы',
+  'audit.noEntries': 'Записей аудита не найдено.',
 
   // ── Виджет пользователя ─────────────────────────────────────────────
   'widget.profile': 'Профиль',
