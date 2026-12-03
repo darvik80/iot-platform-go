@@ -382,6 +382,10 @@ export const ru: Record<string, string> = {
   'logs.level': 'Уровень',
   'logs.module': 'Модуль',
   'logs.noLogs': 'Нет логов',
+  'logs.autoRefresh': 'Автообновление',
+  'logs.autoRefreshOff': 'Выкл',
+  'logs.autoRefreshCustom': 'Своё',
+  'logs.secondsShort': 'с',
 
   // ── OTA ─────────────────────────────────────────────────────────────
   'ota.title': 'OTA',

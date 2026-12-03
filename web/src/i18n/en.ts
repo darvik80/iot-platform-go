@@ -382,6 +382,10 @@ export const en: Record<string, string> = {
   'logs.level': 'Level',
   'logs.module': 'Module',
   'logs.noLogs': 'No logs',
+  'logs.autoRefresh': 'Auto-refresh',
+  'logs.autoRefreshOff': 'Off',
+  'logs.autoRefreshCustom': 'Custom',
+  'logs.secondsShort': 's',
 
   // ── OTA ─────────────────────────────────────────────────────────────
   'ota.title': 'OTA',

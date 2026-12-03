@@ -6,6 +6,8 @@ import { SeverityBadge } from '../components/StatusBadge';
 import { useT } from '../i18n/I18nContext';
 import type { Device, LogRow } from '../types';
 
+type AutoRefreshMode = 'off' | '5' | '30' | 'custom';
+
 export function LogsPage() {
   const t = useT();
   const [logs, setLogs] = useState<LogRow[]>([]);
@@ -13,8 +15,12 @@ export function LogsPage() {
   const [devicePK, setDevicePK] = useState('');
   const [level, setLevel] = useState('');
   const [error, setError] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
+  const [autoRefresh, setAutoRefresh] = useState<AutoRefreshMode>('off');
+  const [customSec, setCustomSec] = useState('10');
 
   const load = useCallback(async () => {
+    setRefreshing(true);
     try {
       const q = new URLSearchParams({ limit: '200' });
       if (level) q.set('level', level);
@@ -25,6 +31,8 @@ export function LogsPage() {
       setError('');
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setRefreshing(false);
     }
   }, [devicePK, level]);
 
@@ -34,6 +42,16 @@ export function LogsPage() {
       if (msg.event === 'log' || msg.event === 'device.status') void load();
     });
   }, [load]);
+
+  useEffect(() => {
+    if (autoRefresh === 'off') return;
+    const sec = autoRefresh === 'custom' ? Math.max(1, Number.parseInt(customSec, 10) || 0) : Number(autoRefresh);
+    if (!Number.isFinite(sec) || sec < 1) return;
+    const timer = window.setInterval(() => {
+      void load();
+    }, sec * 1000);
+    return () => window.clearInterval(timer);
+  }, [autoRefresh, customSec, load]);
 
   return (
     <div>
@@ -59,6 +77,45 @@ export function LogsPage() {
             </option>
           ))}
         </select>
+        <div className="ms-auto d-flex flex-wrap align-items-center gap-2">
+          <div className="input-group input-group-sm" style={{ width: 'auto' }}>
+            <span className="input-group-text">{t('logs.autoRefresh')}</span>
+            <select
+              className="form-select form-select-sm"
+              style={{ width: 'auto' }}
+              value={autoRefresh}
+              onChange={(e) => setAutoRefresh(e.target.value as AutoRefreshMode)}
+            >
+              <option value="off">{t('logs.autoRefreshOff')}</option>
+              <option value="5">5{t('logs.secondsShort')}</option>
+              <option value="30">30{t('logs.secondsShort')}</option>
+              <option value="custom">{t('logs.autoRefreshCustom')}</option>
+            </select>
+            {autoRefresh === 'custom' && (
+              <>
+                <input
+                  type="number"
+                  min={1}
+                  max={3600}
+                  className="form-control form-control-sm"
+                  style={{ width: 72 }}
+                  value={customSec}
+                  onChange={(e) => setCustomSec(e.target.value)}
+                  aria-label={t('logs.autoRefreshCustom')}
+                />
+                <span className="input-group-text">{t('logs.secondsShort')}</span>
+              </>
+            )}
+          </div>
+          <button
+            type="button"
+            className="btn btn-sm btn-outline-secondary"
+            onClick={() => void load()}
+            disabled={refreshing}
+          >
+            {t('common.refresh')}
+          </button>
+        </div>
       </div>
       <div className="panel table-responsive">
         <table className="table table-sm align-middle">
