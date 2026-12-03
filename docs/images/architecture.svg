@@ -63,7 +63,7 @@
 
     <rect x="300" y="382" width="760" height="44" rx="6" class="item"/><rect x="300" y="382" width="4" height="44" fill="#e879f9"/>
     <text x="680" y="400" class="bt">CoAP server &#183; <tspan class="mono" style="fill:#9fe0b0">UDP :5683 &#183; DTLS PSK :5684</tspan></text>
-    <text x="680" y="416" class="bs">token (?token=) or PSK identity &#183; Observe push for attributes and RPC &#183; polling for sleepy devices</text>
+    <text x="680" y="416" class="bs">token (?token=) or PSK identity &#183; Observe push for attributes, RPC and OTA &#183; polling for sleepy devices</text>
   </g>
 
   <!-- Core row -->
@@ -132,12 +132,13 @@
   <text x="140" y="198" fill="#8fb3ff" font-size="11">HTTP: firmware download</text>
 
   <!-- CoAP devices -->
-  <rect x="30" y="452" width="200" height="120" rx="10" class="ext"/>
+  <rect x="30" y="452" width="200" height="128" rx="10" class="ext"/>
   <text x="130" y="478" class="bt">CoAP devices</text>
   <text x="130" y="498" class="bs">UDP :5683 &#183; DTLS PSK :5684</text>
   <text x="130" y="514" class="bs">?token= or PSK identity</text>
-  <text x="130" y="536" class="mono">POST /v1/t &#183; /v1/a &#183; /v1/s</text>
-  <text x="130" y="556" class="bs">Observe push or polling</text>
+  <text x="130" y="536" class="bs">telemetry &#183; attributes &#183; OTA</text>
+  <text x="130" y="552" class="bs">events &#183; logs &#183; status</text>
+  <text x="130" y="568" class="bs">Observe push or polling</text>
   <path d="M232,512 H262 V404 H298" class="line" marker-start="url(#arr)" marker-end="url(#arr)"/>
 
   <!-- Right-side clients -->
