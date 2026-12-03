@@ -9,6 +9,9 @@ import { ThemeProvider } from './theme/ThemeContext';
 import { ToastProvider } from './components/Toast';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import App from './App';
+import { installTableCards } from './layout/tableCards';
+
+installTableCards();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

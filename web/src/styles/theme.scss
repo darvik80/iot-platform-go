@@ -755,32 +755,77 @@ pre {
   border: 1px solid var(--border);
 }
 
-// Responsive table card-view on very small screens
-@media (max-width: 575.98px) {
-  .table-card-view thead {
-    display: none;
+@media (max-width: 767.98px) {
+  // Long monospace identifiers (topics, paths) wrap instead of pushing the page wider
+  .mono {
+    overflow-wrap: anywhere;
   }
-  .table-card-view tbody tr {
+}
+
+// Tables on narrow screens: every row becomes a card, header text is shown as the label.
+// Set up by layout/tableCards.ts (adds .table-card-view and data-label on cells).
+@media (max-width: 767.98px) {
+  .table-responsive:has(> .table-card-view) {
+    overflow-x: hidden;
+  }
+  .table-card-view {
     display: block;
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 0.4rem;
-    padding: 0.5rem;
-    margin-bottom: 0.5rem;
-  }
-  .table-card-view tbody td {
-    display: flex;
-    justify-content: space-between;
-    padding: 0.25rem 0;
-    border: none;
-    font-size: 0.85rem;
-  }
-  .table-card-view tbody td::before {
-    content: attr(data-label);
-    font-weight: 600;
-    color: var(--muted);
-    font-size: 0.75rem;
-    text-transform: uppercase;
+    width: 100%;
+
+    thead {
+      display: none;
+    }
+    tbody {
+      display: block;
+    }
+    tbody tr {
+      display: block;
+      background: var(--panel-inset);
+      border: 1px solid var(--border);
+      border-radius: 0.4rem;
+      padding: 0.45rem 0.6rem;
+      margin-bottom: 0.5rem;
+    }
+    tbody td {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 0.75rem;
+      min-width: 0;
+      padding: 0.2rem 0;
+      border: 0;
+      background: transparent;
+      box-shadow: none;
+      font-size: 0.85rem;
+      text-align: right;
+      overflow-wrap: anywhere;
+    }
+    tbody td::before {
+      content: attr(data-label);
+      flex-shrink: 0;
+      max-width: 42%;
+      font-weight: 600;
+      color: var(--muted);
+      font-size: 0.7rem;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+      text-align: left;
+    }
+    // Cells without a header (action buttons) align to the right, without a label
+    tbody td:not([data-label]) {
+      justify-content: flex-end;
+    }
+    tbody td:not([data-label])::before {
+      display: none;
+    }
+    // Full-width rows (empty state, expanded details)
+    tbody td[colspan] {
+      display: block;
+      text-align: left;
+    }
+    tbody td:empty {
+      display: none;
+    }
   }
 }
 
