@@ -1,31 +1,42 @@
 import { useEffect, useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { errorMsg, useToast } from '../components/Toast';
 import { useT } from '../i18n/I18nContext';
-import type { PluginPolicy } from '../types';
+import type { AccountInvitation, PluginPolicy } from '../types';
+import { InvitationsPanel, MembersPanel } from './UsersPage';
 
-type Tab = 'integrations' | 'account';
+const TABS = ['members', 'invitations', 'integrations', 'account'] as const;
+type Tab = (typeof TABS)[number];
+
+function parseTab(value: string | null): Tab {
+  return (TABS as readonly string[]).includes(value ?? '') ? (value as Tab) : 'members';
+}
 
 export function AccountSettingsPage() {
   const { activeMembership } = useAuth();
   const toast = useToast();
   const t = useT();
-  const [tab, setTab] = useState<Tab>('integrations');
+  const [params, setParams] = useSearchParams();
+  const tab = parseTab(params.get('tab'));
+  const selectTab = (next: Tab) => setParams({ tab: next }, { replace: true });
   const [busy, setBusy] = useState(false);
 
-  // Integrations
+  // Integrations & Invitations
   const [policies, setPolicies] = useState<PluginPolicy[]>([]);
+  const [invitations, setInvitations] = useState<AccountInvitation[]>([]);
   const [settingsPlugin, setSettingsPlugin] = useState<PluginPolicy | null>(null);
   const [settingsJSON, setSettingsJSON] = useState('');
 
   if (activeMembership?.role !== 'admin') return <Navigate to="/" replace />;
 
   const loadPolicies = () => api<PluginPolicy[]>('/plugins/policies').then(setPolicies).catch(console.error);
+  const loadInvitations = () => api<AccountInvitation[]>('/invitations').then(setInvitations).catch(console.error);
 
   useEffect(() => {
     loadPolicies();
+    loadInvitations();
   }, []);
 
   const handleTogglePolicy = async (pluginId: string, enabled: boolean) => {
@@ -80,18 +91,38 @@ export function AccountSettingsPage() {
       <h1 className="h3 mb-3">{t('nav.account')}</h1>
 
       <ul className="nav nav-tabs mb-3">
-        {(['integrations', 'account'] as Tab[]).map((tabKey) => (
-          <li key={tabKey} className="nav-item">
-            <button
-              type="button"
-              className={`nav-link${tab === tabKey ? ' active' : ''}`}
-              onClick={() => setTab(tabKey)}
-            >
-              {tabKey === 'integrations' ? t('account.integrations') : t('account.accountInfo')}
-            </button>
-          </li>
-        ))}
+        {TABS.map((tabKey) => {
+          const pendingInvites = invitations.filter((i) => i.status === 'pending').length;
+          const label =
+            tabKey === 'members'
+              ? t('users.members')
+              : tabKey === 'invitations'
+                ? t('users.invitations')
+                : tabKey === 'integrations'
+                  ? t('account.integrations')
+                  : t('account.accountInfo');
+          return (
+            <li key={tabKey} className="nav-item">
+              <button
+                type="button"
+                className={`nav-link${tab === tabKey ? ' active' : ''}`}
+                onClick={() => selectTab(tabKey)}
+              >
+                {label}
+                {tabKey === 'invitations' && pendingInvites > 0 && (
+                  <span className="badge badge-info ms-1">{pendingInvites}</span>
+                )}
+              </button>
+            </li>
+          );
+        })}
       </ul>
+
+      {/* ── Members tab ─────────────────────────────────────────────────── */}
+      {tab === 'members' && <MembersPanel />}
+
+      {/* ── Invitations tab ─────────────────────────────────────────────── */}
+      {tab === 'invitations' && <InvitationsPanel invitations={invitations} onReload={loadInvitations} />}
 
       {/* ── Integrations tab ────────────────────────────────────────────── */}
       {tab === 'integrations' && (

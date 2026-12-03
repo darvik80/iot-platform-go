@@ -429,7 +429,7 @@ export function DocsPage() {
           <h4>{t('docs.usersRoles.invitations')}</h4>
           <p>
             {t('docs.usersRoles.invitationsDescription')}{' '}
-            <Link to="/users">{t('docs.usersRoles.openUsers')}</Link> → <strong>{t('docs.usersRoles.inviteUser')}</strong>.
+            <Link to="/settings/account?tab=invitations">{t('docs.usersRoles.openUsers')}</Link> → <strong>{t('docs.usersRoles.inviteUser')}</strong>.
           </p>
           <h4>{t('docs.usersRoles.accountSwitching')}</h4>
           <p>{t('docs.usersRoles.accountSwitchingDescription')}</p>

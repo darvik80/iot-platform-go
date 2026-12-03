@@ -1,4 +1,4 @@
-import { NavLink, Outlet } from 'react-router-dom';
+import { Link, NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { useCallback, useRef, useState } from 'react';
 import { useLang, useT } from '../i18n/I18nContext';
@@ -60,7 +60,6 @@ function NavItems({ onNavigate }: { onNavigate?: () => void }) {
   const { activeMembership } = useAuth();
   const items = [...NAV];
   if (activeMembership?.role === 'admin') {
-    items.splice(items.length - 2, 0, ['/users', 'nav.users']);
     items.splice(items.length - 2, 0, ['/settings/account', 'nav.account']);
     items.splice(items.length - 2, 0, ['/audit', 'nav.auditLog']);
   }
@@ -168,6 +167,18 @@ function UserWidget() {
             <div className="px-2 py-2 border-bottom border-secondary">
               <AccountSwitcher />
             </div>
+
+            {activeMembership?.role === 'admin' && (
+              <div className="px-3 py-2 border-bottom border-secondary">
+                <Link
+                  to="/settings/account"
+                  className="btn btn-sm btn-outline-secondary w-100 text-start"
+                  onClick={() => setOpen(false)}
+                >
+                  {t('nav.account')}
+                </Link>
+              </div>
+            )}
 
             {/* Language */}
             <div className="px-3 py-2 border-bottom border-secondary">

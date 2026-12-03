@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { Navigate } from 'react-router-dom';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { errorMsg, useToast } from '../components/Toast';
@@ -7,15 +6,11 @@ import { formatAge } from '../utils/format';
 import { useT } from '../i18n/I18nContext';
 import type { AccountInvitation, MemberInfo, Role } from '../types';
 
-type Tab = 'members' | 'invitations';
-
-export function UsersPage() {
-  const { activeMembership, user, refreshMe } = useAuth();
+export function MembersPanel() {
+  const { user, refreshMe } = useAuth();
   const toast = useToast();
   const t = useT();
-  const [tab, setTab] = useState<Tab>('members');
   const [members, setMembers] = useState<MemberInfo[]>([]);
-  const [invitations, setInvitations] = useState<AccountInvitation[]>([]);
   const [busy, setBusy] = useState(false);
 
   // Create member form
@@ -26,26 +21,16 @@ export function UsersPage() {
   const [newRole, setNewRole] = useState<Role>('viewer');
   const [newDisplayName, setNewDisplayName] = useState('');
 
-  // Invite form
-  const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteRole, setInviteRole] = useState<Role>('viewer');
-  const [inviteMethod, setInviteMethod] = useState('email');
-  const [inviteUrl, setInviteUrl] = useState('');
-
   // Edit user modal
   const [editingUser, setEditingUser] = useState<MemberInfo | null>(null);
   const [editEmail, setEditEmail] = useState('');
   const [editDisplayName, setEditDisplayName] = useState('');
   const [editPassword, setEditPassword] = useState('');
 
-  if (activeMembership?.role !== 'admin') return <Navigate to="/" replace />;
-
   const loadMembers = () => api<MemberInfo[]>('/members').then(setMembers).catch(console.error);
-  const loadInvitations = () => api<AccountInvitation[]>('/invitations').then(setInvitations).catch(console.error);
 
   useEffect(() => {
     loadMembers();
-    loadInvitations();
   }, []);
 
   // ── Member actions ──────────────────────────────────────────────────────
@@ -131,89 +116,23 @@ export function UsersPage() {
     }
   };
 
-  // ── Invitation actions ──────────────────────────────────────────────────
-
-  const handleInvite = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setInviteUrl('');
-    try {
-      const res = await api<{ invite_url: string }>('/invitations', {
-        method: 'POST',
-        body: JSON.stringify({
-          email: inviteEmail,
-          role: inviteRole,
-          delivery_method: inviteMethod,
-        }),
-      });
-      setInviteUrl(res.invite_url);
-      setInviteEmail('');
-      await loadInvitations();
-    } catch (err) {
-      toast.error(errorMsg(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleResend = async (id: number) => {
-    try {
-      await api(`/invitations/${id}/resend`, { method: 'POST' });
-      await loadInvitations();
-    } catch (err) {
-      toast.error(errorMsg(err));
-    }
-  };
-
-  const handleRevoke = async (id: number) => {
-    if (!confirm(t('users.revokeConfirm'))) return;
-    try {
-      await api(`/invitations/${id}`, { method: 'DELETE' });
-      await loadInvitations();
-    } catch (err) {
-      toast.error(errorMsg(err));
-    }
-  };
-
   // ── Render ──────────────────────────────────────────────────────────────
 
   return (
     <div>
-      <h1 className="h3 mb-3">{t('users.title')}</h1>
-
-      <ul className="nav nav-tabs mb-3">
-        {(['members', 'invitations'] as Tab[]).map((tabKey) => (
-          <li key={tabKey} className="nav-item">
-            <button
-              type="button"
-              className={`nav-link${tab === tabKey ? ' active' : ''}`}
-              onClick={() => setTab(tabKey)}
-            >
-              {tabKey === 'members' ? t('users.members') : t('users.invitations')}
-              {tabKey === 'invitations' && invitations.filter((i) => i.status === 'pending').length > 0 && (
-                <span className="badge badge-info ms-1">{invitations.filter((i) => i.status === 'pending').length}</span>
-              )}
-            </button>
-          </li>
-        ))}
-      </ul>
-
-      {/* ── Members tab ─────────────────────────────────────────────────── */}
-      {tab === 'members' && (
-        <div>
-          <div className="d-flex gap-2 mb-3 align-items-center">
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={() => setShowCreateForm(!showCreateForm)}
-              title="Create a new user and add them to this account"
-            >
-              {t('users.createUser')}
-            </button>
-            <span className="help-icon" title="Create a new user account manually and add it to the current account. The user will be able to log in immediately.">
-              i
-            </span>
-          </div>
+      <div className="d-flex gap-2 mb-3 align-items-center">
+        <button
+          type="button"
+          className="btn btn-primary btn-sm"
+          onClick={() => setShowCreateForm(!showCreateForm)}
+          title="Create a new user and add them to this account"
+        >
+          {t('users.createUser')}
+        </button>
+        <span className="help-icon" title="Create a new user account manually and add it to the current account. The user will be able to log in immediately.">
+          i
+        </span>
+      </div>
 
           {showCreateForm && (
             <form className="panel d-flex flex-wrap gap-2 mb-3" onSubmit={handleCreateMember}>
@@ -356,129 +275,6 @@ export function UsersPage() {
               </tbody>
             </table>
           </div>
-        </div>
-      )}
-
-      {/* ── Invitations tab ─────────────────────────────────────────────── */}
-      {tab === 'invitations' && (
-        <div>
-          <div className="d-flex align-items-center gap-2 mb-3">
-            <p className="muted small mb-0">
-              {t('users.inviteDescription')}
-            </p>
-            <span className="help-icon" title="Invitations allow users to join your account with specific roles (viewer, operator, admin)">
-              i
-            </span>
-          </div>
-
-          <form className="panel d-flex flex-wrap gap-2 mb-3" onSubmit={handleInvite}>
-            <input
-              className="form-control form-control-sm"
-              style={{ maxWidth: 220 }}
-              placeholder={t('users.emailAddress')}
-              type="email"
-              value={inviteEmail}
-              onChange={(e) => setInviteEmail(e.target.value)}
-              required
-              title="Email address of the user to invite"
-            />
-            <select
-              className="form-select form-select-sm"
-              style={{ maxWidth: 120 }}
-              value={inviteRole}
-              onChange={(e) => setInviteRole(e.target.value as Role)}
-              title="Role determines what the user can do: viewer (read-only), operator (control devices), admin (full access)"
-            >
-              <option value="viewer">viewer</option>
-              <option value="operator">operator</option>
-              <option value="admin">admin</option>
-            </select>
-            <select
-              className="form-select form-select-sm"
-              style={{ maxWidth: 140 }}
-              value={inviteMethod}
-              onChange={(e) => setInviteMethod(e.target.value)}
-              title="Choose how to deliver the invitation"
-            >
-              <option value="email">{t('users.sendEmail')}</option>
-              <option value="link">{t('users.shareableLink')}</option>
-            </select>
-            <button type="submit" className="btn btn-primary btn-sm" disabled={busy} title="Send invitation">
-              {t('users.invite')}
-            </button>
-          </form>
-
-          {inviteUrl && (
-            <div className="panel mb-3">
-              <p className="small mb-1">{t('users.shareLink')}</p>
-              <pre className="bg-dark border border-secondary rounded p-2 small mono user-select-all">{inviteUrl}</pre>
-            </div>
-          )}
-
-          <div className="panel table-responsive">
-            <table className="table table-sm align-middle mb-0">
-              <thead>
-                <tr>
-                  <th>{t('common.email')}</th>
-                  <th>{t('common.role')}</th>
-                  <th>{t('common.status')}</th>
-                  <th>{t('users.sent')}</th>
-                  <th>{t('users.expires')}</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {invitations.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="muted small">
-                      {t('users.noInvitations')}
-                    </td>
-                  </tr>
-                )}
-                {invitations.map((inv) => (
-                  <tr key={inv.id}>
-                    <td>{inv.email}</td>
-                    <td>{inv.role}</td>
-                    <td>
-                      <span
-                        className={`badge ${
-                          inv.status === 'pending' ? 'badge-info' : inv.status === 'accepted' ? 'badge-online' : 'badge-offline'
-                        }`}
-                      >
-                        {inv.status}
-                      </span>
-                    </td>
-                    <td className="small">{formatAge(inv.created_at)}</td>
-                    <td className="small">{formatAge(inv.expires_at)}</td>
-                    <td className="text-end text-nowrap">
-                      {inv.status === 'pending' && (
-                        <>
-                          <button
-                            type="button"
-                            className="btn btn-outline-secondary btn-sm me-1"
-                            onClick={() => handleResend(inv.id)}
-                            title="Resend the invitation email"
-                          >
-                            {t('users.resend')}
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-outline-danger btn-sm"
-                            onClick={() => handleRevoke(inv.id)}
-                            title="Cancel this invitation"
-                          >
-                            {t('users.revoke')}
-                          </button>
-                        </>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
 
       {/* ── Edit user modal ────────────────────────────────────────────── */}
       {editingUser && (
@@ -537,6 +333,184 @@ export function UsersPage() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+export function InvitationsPanel({
+  invitations,
+  onReload,
+}: {
+  invitations: AccountInvitation[];
+  onReload: () => Promise<void>;
+}) {
+  const toast = useToast();
+  const t = useT();
+  const [busy, setBusy] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteRole, setInviteRole] = useState<Role>('viewer');
+  const [inviteMethod, setInviteMethod] = useState('email');
+  const [inviteUrl, setInviteUrl] = useState('');
+
+  const handleInvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setInviteUrl('');
+    try {
+      const res = await api<{ invite_url: string }>('/invitations', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: inviteEmail,
+          role: inviteRole,
+          delivery_method: inviteMethod,
+        }),
+      });
+      setInviteUrl(res.invite_url);
+      setInviteEmail('');
+      await onReload();
+    } catch (err) {
+      toast.error(errorMsg(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleResend = async (id: number) => {
+    try {
+      await api(`/invitations/${id}/resend`, { method: 'POST' });
+      await onReload();
+    } catch (err) {
+      toast.error(errorMsg(err));
+    }
+  };
+
+  const handleRevoke = async (id: number) => {
+    if (!confirm(t('users.revokeConfirm'))) return;
+    try {
+      await api(`/invitations/${id}`, { method: 'DELETE' });
+      await onReload();
+    } catch (err) {
+      toast.error(errorMsg(err));
+    }
+  };
+
+  return (
+    <div>
+      <div className="d-flex align-items-center gap-2 mb-3">
+        <p className="muted small mb-0">
+          {t('users.inviteDescription')}
+        </p>
+        <span className="help-icon" title="Invitations allow users to join your account with specific roles (viewer, operator, admin)">
+          i
+        </span>
+      </div>
+
+      <form className="panel d-flex flex-wrap gap-2 mb-3" onSubmit={handleInvite}>
+        <input
+          className="form-control form-control-sm"
+          style={{ maxWidth: 220 }}
+          placeholder={t('users.emailAddress')}
+          type="email"
+          value={inviteEmail}
+          onChange={(e) => setInviteEmail(e.target.value)}
+          required
+          title="Email address of the user to invite"
+        />
+        <select
+          className="form-select form-select-sm"
+          style={{ maxWidth: 120 }}
+          value={inviteRole}
+          onChange={(e) => setInviteRole(e.target.value as Role)}
+          title="Role determines what the user can do: viewer (read-only), operator (control devices), admin (full access)"
+        >
+          <option value="viewer">viewer</option>
+          <option value="operator">operator</option>
+          <option value="admin">admin</option>
+        </select>
+        <select
+          className="form-select form-select-sm"
+          style={{ maxWidth: 140 }}
+          value={inviteMethod}
+          onChange={(e) => setInviteMethod(e.target.value)}
+          title="Choose how to deliver the invitation"
+        >
+          <option value="email">{t('users.sendEmail')}</option>
+          <option value="link">{t('users.shareableLink')}</option>
+        </select>
+        <button type="submit" className="btn btn-primary btn-sm" disabled={busy} title="Send invitation">
+          {t('users.invite')}
+        </button>
+      </form>
+
+      {inviteUrl && (
+        <div className="panel mb-3">
+          <p className="small mb-1">{t('users.shareLink')}</p>
+          <pre className="bg-dark border border-secondary rounded p-2 small mono user-select-all">{inviteUrl}</pre>
+        </div>
+      )}
+
+      <div className="panel table-responsive">
+        <table className="table table-sm align-middle mb-0">
+          <thead>
+            <tr>
+              <th>{t('common.email')}</th>
+              <th>{t('common.role')}</th>
+              <th>{t('common.status')}</th>
+              <th>{t('users.sent')}</th>
+              <th>{t('users.expires')}</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {invitations.length === 0 && (
+              <tr>
+                <td colSpan={6} className="muted small">
+                  {t('users.noInvitations')}
+                </td>
+              </tr>
+            )}
+            {invitations.map((inv) => (
+              <tr key={inv.id}>
+                <td>{inv.email}</td>
+                <td>{inv.role}</td>
+                <td>
+                  <span
+                    className={`badge ${
+                      inv.status === 'pending' ? 'badge-info' : inv.status === 'accepted' ? 'badge-online' : 'badge-offline'
+                    }`}
+                  >
+                    {inv.status}
+                  </span>
+                </td>
+                <td className="small">{formatAge(inv.created_at)}</td>
+                <td className="small">{formatAge(inv.expires_at)}</td>
+                <td className="text-end text-nowrap">
+                  {inv.status === 'pending' && (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn-outline-secondary btn-sm me-1"
+                        onClick={() => handleResend(inv.id)}
+                        title="Resend the invitation email"
+                      >
+                        {t('users.resend')}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-outline-danger btn-sm"
+                        onClick={() => handleRevoke(inv.id)}
+                        title="Cancel this invitation"
+                      >
+                        {t('users.revoke')}
+                      </button>
+                    </>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
