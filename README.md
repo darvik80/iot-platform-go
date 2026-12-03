@@ -147,7 +147,7 @@ The dashboard is a React SPA embedded into the Go binary. It provides a dark-the
 | Page | What it shows |
 |------|---------------|
 | **Overview** | Online/offline/total device counts, MQTT status, recent events, active sessions |
-| **MQTT** | Live broker sessions, connected clients (device / Node-RED / service), real-time broker event trail |
+| **Transport** | Live MQTT and CoAP sessions, connected clients (device / Node-RED / service), real-time broker and CoAP event trails |
 | **Products** | Device archetypes — create products, define RPC methods, telemetry metrics, attributes |
 | **Devices** | All registered devices with status, firmware version, last seen. Search and filter. |
 | **Monitoring** | Account dashboards, chart wizard, threshold/no-data/offline alerts, Telegram/email channels and delivery history |
@@ -705,6 +705,8 @@ The **Transport → CoAP** tab shows:
 - Listener status and the UDP / DTLS (PSK) addresses
 - Active devices (remote address, observers, queued messages)
 - CoAP event trail (resource, severity, details)
+
+![CoAP page](docs/images/dashboard-coap.png)
 
 See [CoAP protocol](docs/en/18-coap.md) for endpoints, authentication and resources.
 
