@@ -35,6 +35,21 @@ func TestUsersEndpointsRequirePlatformAdmin(t *testing.T) {
 	e.expect(e.do("DELETE", "/api/v1/users/"+itoa(carol.ID), "alice", nil), http.StatusNoContent, "platform admin deletes carol")
 }
 
+// The web UI shows platform-only controls based on /me, so the flag must match the real role.
+func TestMeReportsPlatformAdminFlag(t *testing.T) {
+	e := newTestEnv(t)
+	alice := e.user("alice")
+	e.user("bob")
+	e.makePlatformAdmin(alice)
+
+	for user, want := range map[string]bool{"alice": true, "bob": false} {
+		me := decode[map[string]any](t, e.do("GET", "/api/v1/me", user, nil))
+		if got, _ := me["is_platform_admin"].(bool); got != want {
+			t.Errorf("%s: is_platform_admin = %v, want %v", user, me["is_platform_admin"], want)
+		}
+	}
+}
+
 func TestAccountAdminEditsOnlyExclusiveMembers(t *testing.T) {
 	e := newTestEnv(t)
 	e.user("bob")

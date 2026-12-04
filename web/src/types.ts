@@ -29,6 +29,7 @@ export interface MeResponse {
   user: User;
   memberships: AccountMembership[];
   active_account_id: number;
+  is_platform_admin?: boolean;
 }
 
 export interface APIToken {

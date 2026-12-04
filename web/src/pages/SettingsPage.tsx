@@ -7,6 +7,12 @@ import { formatAge } from '../utils/format';
 import { useT } from '../i18n/I18nContext';
 import type { APIToken, ExternalPlugin, ExternalPluginRegistration } from '../types';
 
+interface TLSRegenResult {
+  new_ca: boolean;
+  hosts: string[];
+  ca_sha256: string;
+}
+
 interface RegenResult {
   pluginId: string;
   pluginName: string;
@@ -32,7 +38,7 @@ function OnOff({ on }: { on: boolean }) {
 }
 
 export function SettingsPage() {
-  const { settings, activeMembership } = useAuth();
+  const { settings, activeMembership, isPlatformAdmin } = useAuth();
   const s = settings || ({} as NonNullable<typeof settings>);
   const toast = useToast();
   const t = useT();
@@ -43,6 +49,10 @@ export function SettingsPage() {
   const [plugins, setPlugins] = useState<ExternalPlugin[]>([]);
   const [newPlugin, setNewPlugin] = useState<ExternalPluginRegistration | null>(null);
   const [regenResult, setRegenResult] = useState<RegenResult | null>(null);
+  const [tlsHosts, setTlsHosts] = useState('');
+  const [tlsNewCA, setTlsNewCA] = useState(false);
+  const [tlsBusy, setTlsBusy] = useState(false);
+  const [tlsResult, setTlsResult] = useState<TLSRegenResult | null>(null);
   const [pluginForm, setPluginForm] = useState({ id: '', name: '', description: '' });
   const isAdmin = activeMembership?.role === 'admin';
   const accountSlug = activeMembership?.account_slug || '{account_slug}';
@@ -265,6 +275,74 @@ export function SettingsPage() {
           </tbody>
         </table>
       </div>
+
+      {isPlatformAdmin && (
+        <>
+          <h2 className="h5 mt-4 mb-2">{t('settings.tlsTitle')}</h2>
+          <div className="panel mb-3">
+            <p className="muted small mb-3">{t('settings.tlsDescription')}</p>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!confirm(t(tlsNewCA ? 'settings.tlsRegenConfirmNewCA' : 'settings.tlsRegenConfirm'))) return;
+                setTlsBusy(true);
+                try {
+                  const hosts = tlsHosts.split(',').map((h) => h.trim()).filter(Boolean);
+                  const res = await api<TLSRegenResult>('/mqtt/tls/regenerate', {
+                    method: 'POST',
+                    body: JSON.stringify({ hosts, new_ca: tlsNewCA }),
+                  });
+                  setTlsResult(res);
+                } catch (err) {
+                  toast.error(errorMsg(err));
+                } finally {
+                  setTlsBusy(false);
+                }
+              }}
+            >
+              <div className="mb-3">
+                <label htmlFor="tls-hosts" className="form-label small mb-1">{t('settings.tlsHosts')}</label>
+                <input
+                  id="tls-hosts"
+                  className="form-control form-control-sm"
+                  style={{ maxWidth: 420 }}
+                  placeholder="iot-mqtt.example.com"
+                  value={tlsHosts}
+                  onChange={(e) => setTlsHosts(e.target.value)}
+                />
+                <div className="form-text">{t('settings.tlsHostsHint')}</div>
+              </div>
+              <div className="form-check mb-1">
+                <input
+                  id="tls-new-ca"
+                  className="form-check-input"
+                  type="checkbox"
+                  checked={tlsNewCA}
+                  onChange={(e) => setTlsNewCA(e.target.checked)}
+                />
+                <label htmlFor="tls-new-ca" className="form-check-label small">{t('settings.tlsNewCA')}</label>
+              </div>
+              {tlsNewCA && <p className="text-warning small mb-3">{t('settings.tlsNewCAHint')}</p>}
+              <button type="submit" className="btn btn-outline-warning btn-sm mt-2" disabled={tlsBusy}>
+                {t('settings.tlsRegenerate')}
+              </button>
+            </form>
+
+            {tlsResult && (
+              <div className="alert alert-success small mt-3 mb-0">
+                <div>{t('settings.tlsDone')}</div>
+                <div className="mono mt-2 text-break">
+                  <span className="muted">{t('settings.tlsNames')}:</span> {tlsResult.hosts.join(', ')}
+                </div>
+                <div className="mono text-break">
+                  <span className="muted">{t('settings.tlsCASha')}:</span>{' '}
+                  <span className="user-select-all">{tlsResult.ca_sha256}</span>
+                </div>
+              </div>
+            )}
+          </div>
+        </>
+      )}
 
       {isAdmin && (
         <>

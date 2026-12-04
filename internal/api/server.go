@@ -411,6 +411,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 		"user":              u,
 		"memberships":       memberships,
 		"active_account_id": c.ActiveAccountID,
+		"is_platform_admin": s.Plat.IsPlatformAdmin(u.ID),
 	})
 }
 

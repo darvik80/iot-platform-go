@@ -20,6 +20,7 @@ interface AuthState {
   memberships: AccountMembership[];
   activeAccountId: number;
   activeMembership: AccountMembership | null;
+  isPlatformAdmin: boolean;
   setupNeeded: boolean;
   login: (identity: string, password: string) => Promise<void>;
   logout: () => void;
@@ -40,6 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [memberships, setMemberships] = useState<AccountMembership[]>([]);
   const [activeAccountId, setActiveAccountId] = useState(0);
   const [setupNeeded, setSetupNeeded] = useState(false);
+  const [isPlatformAdmin, setIsPlatformAdmin] = useState(false);
 
   const clearSession = useCallback(() => {
     setToken('');
@@ -49,6 +51,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSettings(null);
     setMemberships([]);
     setActiveAccountId(0);
+    setIsPlatformAdmin(false);
     platformWS.close();
   }, []);
 
@@ -68,6 +71,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(me.user);
     setMemberships(me.memberships || []);
     setActiveAccountId(me.active_account_id || 0);
+    setIsPlatformAdmin(me.is_platform_admin === true);
     try {
       setSettings(await api<Settings>('/settings'));
     } catch {
@@ -182,8 +186,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ token, user, settings, authConfig, ready, memberships, activeAccountId, activeMembership, setupNeeded, login, logout, refreshMe, setSession, switchAccount, markSetupComplete }),
-    [token, user, settings, authConfig, ready, memberships, activeAccountId, activeMembership, setupNeeded, login, logout, refreshMe, setSession, switchAccount, markSetupComplete],
+    () => ({ token, user, settings, authConfig, ready, memberships, activeAccountId, activeMembership, isPlatformAdmin, setupNeeded, login, logout, refreshMe, setSession, switchAccount, markSetupComplete }),
+    [token, user, settings, authConfig, ready, memberships, activeAccountId, activeMembership, isPlatformAdmin, setupNeeded, login, logout, refreshMe, setSession, switchAccount, markSetupComplete],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
