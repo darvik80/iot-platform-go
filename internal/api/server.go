@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -32,6 +33,7 @@ type Server struct {
 	Setup   *services.SetupService // setup wizard service (nil if setup not needed)
 	Version string                 // build version (injected via ldflags)
 	Commit  string                 // git commit hash (injected via ldflags)
+	Log     *slog.Logger           // web logger for access logs; nil uses slog.Default
 
 	limits *authLimits
 }
@@ -41,9 +43,13 @@ func (s *Server) Router() http.Handler {
 		s.limits = newAuthLimits()
 	}
 	r := chi.NewRouter()
+	accessLog := s.Log
+	if accessLog == nil {
+		accessLog = slog.Default()
+	}
 	// metrics.Middleware sits outside Recoverer so recovered panics are counted
 	// as 500 responses.
-	r.Use(middleware.RequestID, middleware.RealIP, middleware.Logger, metrics.Middleware, middleware.Recoverer)
+	r.Use(middleware.RequestID, middleware.RealIP, middleware.RequestLogger(accessLogFormatter{log: accessLog}), metrics.Middleware, middleware.Recoverer)
 	r.Use(requestIDLogContext)
 	r.Use(securityHeaders)
 	r.Use(middleware.Compress(5, "text/html", "application/json", "text/plain", "text/css", "application/javascript"))

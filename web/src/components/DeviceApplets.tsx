@@ -1,19 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api } from '../api/client';
 import { useT } from '../i18n/I18nContext';
 import { formatBytes } from '../utils/format';
 import { errorMsg, useToast } from './Toast';
+import { AppletConsole } from './applets/AppletConsole';
+import { AppletInstallModal } from './applets/AppletInstallModal';
+import { appletRpc, parseAutostart } from './applets/protocol';
 
 // Dynamic applets on the device (spec: iot-platform-applets-spec.md).
-// Everything goes through the generic RPC endpoint; the device answers with
-// { code, message, data_json } and the RPC layer turns that into RPCCall.
-
-type RPCCall = {
-  status?: string;
-  code?: number | null;
-  message?: string;
-  data_json?: string | null;
-};
 
 type AppletListItem = {
   name: string;
@@ -51,21 +44,6 @@ type AppletInfo = {
   config?: Record<string, unknown>;
 };
 
-// The device cannot be reached when offline, so RPC calls are only made online.
-// A failed RPC comes back as HTTP 200 with a non-ok status, so we turn it into an error here.
-async function appletRpc<T>(deviceId: number, method: string, params: Record<string, unknown>): Promise<T> {
-  const call = await api<RPCCall>(`/devices/${deviceId}/rpc`, {
-    method: 'POST',
-    body: JSON.stringify({ method, params }),
-  });
-  if (call.status !== 'ok') {
-    const detail = call.message || call.status || 'failed';
-    const code = typeof call.code === 'number' && call.code !== 0 ? ` (code ${call.code})` : '';
-    throw new Error(`${detail}${code}`);
-  }
-  return (call.data_json ? JSON.parse(call.data_json) : null) as T;
-}
-
 function stateBadgeClass(state: string): string {
   switch (state) {
     case 'running':
@@ -80,6 +58,7 @@ function stateBadgeClass(state: string): string {
 }
 
 type Row = { name: string; state: string; ram: number | null; refs: number | null };
+type SubView = 'list' | 'console';
 
 export function DeviceApplets({
   deviceId,
@@ -94,11 +73,14 @@ export function DeviceApplets({
 }) {
   const t = useT();
   const toast = useToast();
+  const [subView, setSubView] = useState<SubView>('list');
   const [applets, setApplets] = useState<AppletListItem[] | null>(null);
+  const [versions, setVersions] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
   const [openName, setOpenName] = useState<string | null>(null);
+  const [installTarget, setInstallTarget] = useState<{ name?: string; state?: string } | null>(null);
 
   // RPC needs the device online and a write role (the RPC route is write-only).
   const actionsEnabled = online && canWrite;
@@ -107,8 +89,8 @@ export function DeviceApplets({
     if (!actionsEnabled) return;
     setLoading(true);
     try {
-      const data = await appletRpc<{ applets?: AppletListItem[] }>(deviceId, 'applet', { action: 'list' });
-      setApplets(Array.isArray(data?.applets) ? data.applets : []);
+      const res = await appletRpc<{ applets?: AppletListItem[] }>(deviceId, 'applet', { action: 'list' });
+      setApplets(Array.isArray(res.data?.applets) ? res.data.applets : []);
       setError('');
     } catch (e) {
       setError(errorMsg(e));
@@ -131,13 +113,23 @@ export function DeviceApplets({
 
   const act = async (name: string, action: 'start' | 'stop' | 'restart') => {
     setBusy(`${name}:${action}`);
+    let scheduled = false;
     try {
-      await appletRpc(deviceId, 'applet', { action, name });
+      const res = await appletRpc(deviceId, 'applet', { action, name });
+      if (res.message === 'scheduled') {
+        scheduled = true;
+        toast.info(t('applets.scheduled', { name }));
+      }
     } catch (e) {
       toast.error(errorMsg(e));
     } finally {
       setBusy('');
-      await loadList();
+      if (scheduled) {
+        // Transport applets (coap/mqtt) unload ~400ms after replying.
+        window.setTimeout(() => void loadList(), 800);
+      } else {
+        await loadList();
+      }
     }
   };
 
@@ -147,80 +139,158 @@ export function DeviceApplets({
     return '';
   };
 
+  const recordVersion = useCallback((name: string, version?: string) => {
+    if (!version) return;
+    setVersions((cur) => (cur[name] === version ? cur : { ...cur, [name]: version }));
+  }, []);
+
   return (
     <div className="panel">
-      <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-        <h2 className="h6 text-uppercase muted mb-0">{t('device.applets')}</h2>
+      <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <div className="d-flex align-items-center gap-2">
+          <div className="btn-group btn-group-sm" role="group">
+            <button
+              type="button"
+              className={`btn ${subView === 'list' ? 'btn-primary' : 'btn-outline-secondary'}`}
+              onClick={() => setSubView('list')}
+            >
+              {t('device.applets')}
+            </button>
+            <button
+              type="button"
+              className={`btn ${subView === 'console' ? 'btn-primary' : 'btn-outline-secondary'}`}
+              onClick={() => setSubView('console')}
+            >
+              {t('applets.console')}
+            </button>
+          </div>
+        </div>
+
         <div className="d-flex flex-wrap align-items-center gap-3 small">
           <span>{t('applets.summary', { running: running.length, total: rows.length })}</span>
           <span className="mono">{t('applets.ram', { kb: (ramTotal / 1024).toFixed(1) })}</span>
-          {actionsEnabled && (
-            <button type="button" className="btn btn-outline-secondary btn-sm" disabled={loading} onClick={() => void loadList()}>
-              {t('common.refresh')}
-            </button>
+          {actionsEnabled && subView === 'list' && (
+            <div className="d-flex gap-2">
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                disabled={!!busy || !!installTarget}
+                onClick={() => setInstallTarget({})}
+              >
+                {t('applets.installBtn')}
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline-secondary btn-sm"
+                disabled={loading || !!installTarget}
+                onClick={() => void loadList()}
+              >
+                {t('common.refresh')}
+              </button>
+            </div>
           )}
         </div>
       </div>
 
       {!actionsEnabled && <p className="small muted mb-2">{online ? t('applets.viewerReadOnly') : t('applets.offlineReadOnly')}</p>}
-      {error && <div className="alert alert-danger py-2 small">{error}</div>}
-      {loading && !applets && <p className="muted small">{t('common.loading')}</p>}
 
-      {!!rows.length && (
-        <div className="table-responsive">
-          <table className="table table-sm align-middle mb-0">
-            <thead>
-              <tr>
-                <th>{t('applets.colName')}</th>
-                <th>{t('applets.colState')}</th>
-                <th>{t('applets.colRam')}</th>
-                <th>{t('applets.colRefs')}</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => {
-                const isRunning = r.state === 'running';
-                const stopReason = stopBlock(r);
-                const stopDisabled = !actionsEnabled || !isRunning || !!stopReason || !!busy;
-                return (
-                  <tr key={r.name}>
-                    <td className="mono">{r.name}</td>
-                    <td>
-                      <span className={stateBadgeClass(r.state)}>{r.state}</span>
-                    </td>
-                    <td className="mono">{r.ram === null ? '—' : formatBytes(r.ram)}</td>
-                    <td className="mono">{r.refs ?? '—'}</td>
-                    <td>
-                      <div className="d-flex flex-wrap justify-content-end gap-1">
-                        <button type="button" className="btn btn-sm btn-outline-secondary" disabled={!actionsEnabled || !!busy} onClick={() => setOpenName(r.name)}>
-                          {t('applets.details')}
-                        </button>
-                        <button type="button" className="btn btn-sm btn-outline-success" disabled={!actionsEnabled || isRunning || !!busy} onClick={() => void act(r.name, 'start')}>
-                          {t('applets.start')}
-                        </button>
-                        <span className="d-inline-block" title={stopReason || undefined}>
-                          <button type="button" className="btn btn-sm btn-outline-danger" disabled={stopDisabled} onClick={() => void act(r.name, 'stop')}>
-                            {busy === `${r.name}:stop` ? '…' : t('applets.stop')}
-                          </button>
-                        </span>
-                        {/* restart = stop + start on the device, so the same stop guards apply */}
-                        <span className="d-inline-block" title={stopReason || undefined}>
-                          <button type="button" className="btn btn-sm btn-outline-primary" disabled={!actionsEnabled || !isRunning || !!stopReason || !!busy} onClick={() => void act(r.name, 'restart')}>
-                          {t('applets.restart')}
-                          </button>
-                        </span>
-                      </div>
-                    </td>
+      {subView === 'console' ? (
+        <AppletConsole deviceId={deviceId} disabled={!actionsEnabled || !!installTarget} />
+      ) : (
+        <>
+          {error && <div className="alert alert-danger py-2 small">{error}</div>}
+          {loading && !applets && <p className="muted small">{t('common.loading')}</p>}
+
+          {!!rows.length && (
+            <div className="table-responsive">
+              <table className="table table-sm align-middle mb-0">
+                <thead>
+                  <tr>
+                    <th>{t('applets.colName')}</th>
+                    <th>{t('applets.colVersion')}</th>
+                    <th>{t('applets.colState')}</th>
+                    <th>{t('applets.colRam')}</th>
+                    <th>{t('applets.colRefs')}</th>
+                    <th></th>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+                </thead>
+                <tbody>
+                  {rows.map((r) => {
+                    const isRunning = r.state === 'running';
+                    const stopReason = stopBlock(r);
+                    const locked = !actionsEnabled || !!busy || !!installTarget;
+                    const stopDisabled = locked || !isRunning || !!stopReason;
+                    return (
+                      <tr key={r.name}>
+                        <td className="mono">{r.name}</td>
+                        <td className="mono small muted">{versions[r.name] ?? '—'}</td>
+                        <td>
+                          <span className={stateBadgeClass(r.state)}>{r.state}</span>
+                        </td>
+                        <td className="mono">{r.ram === null ? '—' : formatBytes(r.ram)}</td>
+                        <td className="mono">{r.refs ?? '—'}</td>
+                        <td>
+                          <div className="d-flex flex-wrap justify-content-end gap-1">
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline-secondary"
+                              disabled={locked}
+                              onClick={() => setOpenName(r.name)}
+                            >
+                              {t('applets.details')}
+                            </button>
+                            {r.name !== 'iot' && (
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-outline-secondary"
+                                disabled={locked}
+                                onClick={() => setInstallTarget({ name: r.name, state: r.state })}
+                              >
+                                {t('applets.update')}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline-success"
+                              disabled={locked || isRunning}
+                              onClick={() => void act(r.name, 'start')}
+                            >
+                              {busy === `${r.name}:start` ? '…' : t('applets.start')}
+                            </button>
+                            <span className="d-inline-block" title={stopReason || undefined}>
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-outline-danger"
+                                disabled={stopDisabled}
+                                onClick={() => void act(r.name, 'stop')}
+                              >
+                                {busy === `${r.name}:stop` ? '…' : t('applets.stop')}
+                              </button>
+                            </span>
+                            {/* restart = stop + start on the device, so the same stop guards apply */}
+                            <span className="d-inline-block" title={stopReason || undefined}>
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-outline-primary"
+                                disabled={locked || !isRunning || !!stopReason}
+                                onClick={() => void act(r.name, 'restart')}
+                              >
+                                {busy === `${r.name}:restart` ? '…' : t('applets.restart')}
+                              </button>
+                            </span>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
 
-      {!rows.length && !loading && !error && <p className="muted small mb-0">{t('applets.empty')}</p>}
+          {!rows.length && !loading && !error && <p className="muted small mb-0">{t('applets.empty')}</p>}
+        </>
+      )}
 
       {openName && (
         <AppletDetails
@@ -228,9 +298,23 @@ export function DeviceApplets({
           name={openName}
           canEdit={actionsEnabled}
           state={rows.find((r) => r.name === openName)?.state ?? 'stopped'}
+          onVersion={(v) => recordVersion(openName, v)}
           onOpenApplet={setOpenName}
           onChanged={loadList}
           onClose={() => setOpenName(null)}
+        />
+      )}
+
+      {installTarget && (
+        <AppletInstallModal
+          deviceId={deviceId}
+          initialName={installTarget.name}
+          existingState={installTarget.state}
+          onInstalled={async (name, version) => {
+            recordVersion(name, version);
+            await loadList();
+          }}
+          onClose={() => setInstallTarget(null)}
         />
       )}
     </div>
@@ -242,6 +326,7 @@ function AppletDetails({
   name,
   canEdit,
   state,
+  onVersion,
   onOpenApplet,
   onChanged,
   onClose,
@@ -250,6 +335,7 @@ function AppletDetails({
   name: string;
   canEdit: boolean;
   state: string;
+  onVersion: (version?: string) => void;
   onOpenApplet: (name: string) => void;
   onChanged: () => Promise<void>;
   onClose: () => void;
@@ -258,6 +344,7 @@ function AppletDetails({
   const toast = useToast();
   const [info, setInfo] = useState<AppletInfo | null>(null);
   const [values, setValues] = useState<Record<string, unknown>>({});
+  const [autostart, setAutostart] = useState<boolean | undefined>(undefined);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -265,16 +352,28 @@ function AppletDetails({
     let cancelled = false;
     (async () => {
       try {
-        const data = await appletRpc<AppletInfo | null>(deviceId, 'applet', { action: 'info', name });
+        const res = await appletRpc<AppletInfo | null>(deviceId, 'applet', { action: 'info', name });
+        const data = res.data;
         if (!data) throw new Error('empty applet info');
         if (cancelled) return;
         setInfo(data);
+        onVersion(data.manifest?.version);
         // Spec: show config ?? default for every declared property.
         const initial: Record<string, unknown> = {};
         for (const p of data.manifest?.properties ?? []) {
           initial[p.key] = data.config?.[p.key] ?? p.default;
         }
         setValues(initial);
+
+        // Best-effort fetch of autostart flag (works with both current map and target object response).
+        try {
+          const cfgRes = await appletRpc<unknown>(deviceId, 'applet-config', { name, action: 'get' });
+          if (!cancelled) {
+            setAutostart(parseAutostart(cfgRes.data, name));
+          }
+        } catch {
+          /* applet-config is optional on older firmware */
+        }
       } catch (e) {
         if (!cancelled) setError(errorMsg(e));
       }
@@ -282,20 +381,26 @@ function AppletDetails({
     return () => {
       cancelled = true;
     };
-  }, [deviceId, name]);
+  }, [deviceId, name, onVersion]);
 
   const properties = info?.manifest?.properties ?? [];
   const removable = state !== 'running';
+  const hasEditable = properties.length > 0 || autostart !== undefined;
 
   const save = async () => {
     setBusy(true);
     try {
-      const config: Record<string, unknown> = {};
-      for (const p of properties) {
-        const v = values[p.key];
-        if (v !== undefined && v !== null && v !== '') config[p.key] = v;
+      const params: Record<string, unknown> = { name, action: 'set' };
+      if (autostart !== undefined) params.autostart = autostart;
+      if (properties.length > 0) {
+        const config: Record<string, unknown> = {};
+        for (const p of properties) {
+          const v = values[p.key];
+          if (v !== undefined && v !== null && v !== '') config[p.key] = v;
+        }
+        params.config = config;
       }
-      await appletRpc(deviceId, 'applet-config', { name, action: 'set', config });
+      await appletRpc(deviceId, 'applet-config', params);
       toast.success(t('applets.saved'));
       await onChanged();
     } catch (e) {
@@ -339,7 +444,7 @@ function AppletDetails({
                 {info.manifest?.description && <p className="small muted mb-3">{info.manifest.description}</p>}
 
                 <div className="row g-3 mb-3 small">
-                  <div className="col-md-6">
+                  <div className="col-md-4">
                     <div className="muted mb-1">{t('applets.exports')}</div>
                     <div className="d-flex flex-wrap gap-1">
                       {(info.manifest?.exports ?? []).map((e) => (
@@ -348,7 +453,7 @@ function AppletDetails({
                       {!(info.manifest?.exports ?? []).length && <span className="muted">—</span>}
                     </div>
                   </div>
-                  <div className="col-md-6">
+                  <div className="col-md-4">
                     <div className="muted mb-1">{t('applets.deps')}</div>
                     <div className="d-flex flex-wrap gap-1">
                       {(info.manifest?.deps ?? []).map((d) => (
@@ -359,6 +464,25 @@ function AppletDetails({
                       {!(info.manifest?.deps ?? []).length && <span className="muted">—</span>}
                     </div>
                   </div>
+                  {autostart !== undefined && (
+                    <div className="col-md-4">
+                      <div className="muted mb-1">{t('applets.autostart')}</div>
+                      <div className="form-check form-switch">
+                        <input
+                          id="applet-autostart-toggle"
+                          className="form-check-input"
+                          type="checkbox"
+                          role="switch"
+                          checked={autostart}
+                          disabled={!canEdit || busy}
+                          onChange={(e) => setAutostart(e.target.checked)}
+                        />
+                        <label className="form-check-label small" htmlFor="applet-autostart-toggle">
+                          {autostart ? t('applets.autostartOn') : t('applets.autostartOff')}
+                        </label>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <h3 className="h6 text-uppercase muted">{t('applets.properties')}</h3>
@@ -388,7 +512,7 @@ function AppletDetails({
             </span>
             <div className="d-flex gap-2">
               <button type="button" className="btn btn-secondary" onClick={onClose}>{t('common.close')}</button>
-              {!!properties.length && (
+              {hasEditable && (
                 <button type="button" className="btn btn-primary" disabled={!canEdit || busy || !info} onClick={() => void save()}>
                   {t('common.save')}
                 </button>

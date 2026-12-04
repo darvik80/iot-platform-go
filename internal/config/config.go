@@ -124,6 +124,7 @@ type Config struct {
 	Timezone  string
 	LogLevel  string
 	LogFormat string // text | json
+	LogDir    string // per-component log files: <LogDir>/{platform,web,mqtt}/; empty = stdout only
 	DataDir   string
 	Admin     AdminConfig
 	Bootstrap BootstrapConfig
@@ -259,6 +260,7 @@ func Load() Config {
 		Timezone:  strings.TrimSpace(getenv("TIMEZONE", "UTC")),
 		LogLevel:  strings.ToLower(strings.TrimSpace(getenv("LOG_LEVEL", "info"))),
 		LogFormat: strings.ToLower(strings.TrimSpace(getenv("LOG_FORMAT", "text"))),
+		LogDir:    strings.TrimSpace(getenv("LOG_DIR", "")),
 		DataDir:   dataDir,
 		Admin: AdminConfig{
 			Email:    getenv("ADMIN_EMAIL", "admin@cogitor.local"),

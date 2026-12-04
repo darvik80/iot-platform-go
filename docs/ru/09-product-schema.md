@@ -82,7 +82,7 @@
 | `format` | Формат отображения: `bytes` \| `percent` \| `duration` \| `bool` \| `rssi` \| `number` \| `text` |
 | `description` | Описание (опционально) |
 
-Новые продукты получают **ESP-пресеты** автоматически (`rpc-list`, `reboot` + системные метрики: DRAM, heap, PSRAM, storage). Кнопка **Reset to ESP presets** на странице продукта восстанавливает эти значения.
+Новые продукты получают **ESP-пресеты** автоматически (`rpc-list`, `reboot` + системные метрики: DRAM, heap, PSRAM, storage). Кнопка **Reset to Presets** на странице продукта восстанавливает эти значения.
 
 ---
 

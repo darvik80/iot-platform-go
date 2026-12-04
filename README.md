@@ -185,7 +185,7 @@ A **product** defines the device archetype: what RPC methods it supports, what t
    - **Metrics** — telemetry keys with labels, units, format (bytes, percent, rssi, etc.)
    - **Attributes** — reported / desired / both, with type and writability
 
-New products get **ESP defaults** automatically (system metrics, `reboot`, `rpc-list`). Use **Reset to ESP presets** to restore them.
+New products get **ESP defaults** automatically (system metrics, `reboot`, `rpc-list`). Use **Reset to Presets** to restore them.
 
 ### Step 2 — Register a Device
 
@@ -527,6 +527,7 @@ Configuration priority (first non-empty wins): **OS env → `./config.yml` → `
 | `PLATFORM_NAME` | `Cogitor IoT` | Platform display name |
 | `TIMEZONE` | `UTC` | IANA timezone for schedules and quiet hours |
 | `LOG_LEVEL` | `info` | `debug` / `info` / `warn` / `error` |
+| `LOG_DIR` | _(empty)_ | Directory for per-component log files `web.log`, `mqtt.log`, `platform.log`. Each rotates at 50 MiB and keeps 5 backups (`web.log.1` …). Empty = stdout only. Stdout still receives every line |
 | `JWT_SECRET` | (dev default) | JWT signing key — **change in production** |
 | `ADMIN_LOGIN` / `ADMIN_EMAIL` / `ADMIN_PASSWORD` | `admin` / `admin@cogitor.local` / `admin` | Used only by the setup wizard; an existing DB is never re-seeded |
 | `TELEMETRY_RETENTION_DAYS` | `30` | Telemetry cleanup period |

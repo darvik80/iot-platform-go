@@ -36,6 +36,7 @@ Full examples: `config.yml.example`, `.env.example`.
 | `TIMEZONE` | `UTC` | Timezone for schedules and quiet hours |
 | `TELEMETRY_RETENTION_DAYS` | `30` | Auto-cleanup of old data |
 | `LOG_LEVEL` | `info` | Log level: `debug` \| `info` \| `warn` \| `error` |
+| `LOG_DIR` | _(empty)_ | Per-component log files in that directory: `web.log` (HTTP access), `mqtt.log` (broker), `platform.log` (everything else). Each rotates at 50 MiB and keeps 5 backups (`web.log.1` … `web.log.5`). Empty = stdout only |
 
 `ADMIN_EMAIL` / `ADMIN_PASSWORD` / `ADMIN_LOGIN` and `BOOTSTRAP_ACCOUNT_*` **do not** create an admin or account — use the setup wizard below.
 

@@ -460,6 +460,7 @@ platform/v1/commands/{account_slug}/{product_id}/{device_id}/ota
 | `PLATFORM_NAME` | `Cogitor IoT` | Отображаемое имя платформы |
 | `TIMEZONE` | `UTC` | Часовая зона IANA для расписаний и тихих часов |
 | `LOG_LEVEL` | `info` | `debug` / `info` / `warn` / `error` |
+| `LOG_DIR` | _(пусто)_ | Каталог для логов по компонентам: `web.log`, `mqtt.log`, `platform.log`. Каждый ротируется при 50 МиБ и хранит 5 архивов (`web.log.1` …). Пусто = только stdout. В stdout попадают все строки |
 | `JWT_SECRET` | (dev) | Ключ JWT — **сменить в production** |
 | `ADMIN_LOGIN` / `ADMIN_EMAIL` / `ADMIN_PASSWORD` | `admin` / `admin@cogitor.local` / `admin` | Используются только мастером установки; существующая БД не пересоздаётся |
 | `TELEMETRY_RETENTION_DAYS` | `30` | Период хранения телеметрии |

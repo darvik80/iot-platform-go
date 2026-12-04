@@ -370,21 +370,26 @@ func (p *Platform) runRetention() {
 		return
 	}
 	cutoff := db.NowMS() - int64(days)*24*3600*1000
-	for _, table := range []struct{ name, col string }{
-		{"telemetry_samples", "ts"},
-		{"events", "ts"},
-		{"device_logs", "ts"},
-		{"ingest_dedup", "seen_at"},
-		{"attribute_history", "updated_at"},
+	for _, table := range []struct{ name, pk, col string }{
+		{"telemetry_samples", "id", "ts"},
+		{"events", "id", "ts"},
+		{"device_logs", "id", "ts"},
+		{"ingest_dedup", "device_pk, capability, fingerprint", "seen_at"},
+		{"attribute_history", "id", "updated_at"},
 	} {
-		p.deleteInBatches(table.name, table.col, cutoff)
+		p.deleteInBatches(table.name, table.pk, table.col, cutoff)
 	}
 }
 
-func (p *Platform) deleteInBatches(table, col string, cutoff int64) {
+func (p *Platform) deleteInBatches(table, pk, col string, cutoff int64) {
 	const batchSize = 1000
+	lhs := pk
+	if strings.Contains(pk, ",") {
+		lhs = "(" + pk + ")"
+	}
+	q := `DELETE FROM ` + table + ` WHERE ` + lhs + ` IN (SELECT ` + pk + ` FROM ` + table + ` WHERE ` + col + ` < ? LIMIT ?)`
 	for {
-		res, err := p.DB.Exec(`DELETE FROM `+table+` WHERE id IN (SELECT id FROM `+table+` WHERE `+col+` < ? LIMIT ?)`, cutoff, batchSize)
+		res, err := p.DB.Exec(q, cutoff, batchSize)
 		if err != nil {
 			if p.Log != nil {
 				p.Log.Warn("retention delete failed", "table", table, "err", err)

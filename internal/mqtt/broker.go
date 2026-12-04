@@ -85,7 +85,7 @@ func (b *Broker) Start() error {
 
 	s := mochi.New(&mochi.Options{
 		InlineClient: true,
-		Logger:       b.log.With("component", "mqtt"),
+		Logger:       b.log, // already tagged component=mqtt by the caller
 	})
 	// Same ceiling is announced in CONNACK and enforced by PublishValidate.
 	s.Options.Capabilities.TopicAliasMaximum = b.aliasMax
