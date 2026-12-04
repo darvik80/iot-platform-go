@@ -491,6 +491,7 @@ Root-level (not under `/api/v1`) unless the path says otherwise.
 |--------|------|------|-------------|
 | GET | `/metrics` | public | Prometheus metrics |
 | GET | `/api/v1/mqtt/ca.pem` | public | MQTT TLS CA certificate (404 if `MQTT_TLS_CA` is not set) |
+| POST | `/api/v1/mqtt/tls/regenerate` | platform admin | Reissue the MQTT TLS server certificate at `MQTT_TLS_CERT`/`KEY`/`CA`: `{ "hosts"?: [...], "new_ca"?: false }`. Keeps the names already on the certificate. `new_ca: true` creates a new CA that every device must trust. Restart the broker to apply |
 | any | `/mcp` | authenticated | Embedded MCP server (Streamable HTTP), see [10-mcp.md](10-mcp.md) |
 
 ### Setup wizard
@@ -502,7 +503,7 @@ Available only while the setup wizard is running (empty database on first start)
 | GET | `/api/v1/setup/state` | Current wizard state |
 | POST | `/api/v1/setup/step` | Save a wizard step |
 | POST | `/api/v1/setup/apply` | Apply configuration, create first account and admin |
-| POST | `/api/v1/setup/generate-tls` | Generate MQTT TLS `ca.pem`, `cert.pem`, `key.pem`: `{ "host"?, "dir"? }` |
+| POST | `/api/v1/setup/generate-tls` | Generate MQTT TLS `ca.pem`, `cert.pem`, `key.pem`: `{ "hosts"?: [...], "dir"? }` (`hosts`: every broker name for the certificate CN/SAN; `host` is still accepted) |
 
 ---
 

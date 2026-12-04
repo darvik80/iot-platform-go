@@ -169,7 +169,8 @@ export function DeviceDetailPage() {
         <DeviceApplets
           deviceId={d.id}
           online={d.status === 'online'}
-          reportedApps={(detail.reported?.apps as Record<string, unknown> | undefined) ?? undefined}
+          reported={detail.reported ?? undefined}
+          lastSeenAt={d.last_seen_at}
           canWrite={canWrite}
         />
       )}

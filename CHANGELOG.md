@@ -18,8 +18,11 @@ All notable changes to Cogitor IoT Platform are documented in this file.
 - **Per-component log files**: `LOG_DIR` writes `web.log` (HTTP access), `mqtt.log` (broker) and `platform.log` (everything else) next to stdout. Each file rotates at 50 MiB and keeps 5 backups.
 - **Device groups**: the page lists member devices for each group, and product and tag groups resolve their members.
 - **Mobile tables**: data tables render as cards below 768 px, with each cell labelled by its column header.
+- **DTLS PSK per device**: opt-in `dtls_psk` on device create and token rotation issues a separate 32-byte PSK (64 hex characters), returned in the credentials. Devices without it keep the token-derived key, so existing STM32 firmware is unaffected. Migration `010_dtls_psk.sql`.
+- **Applets on embed-framework devices**: the Applets tab detects the firmware family. Embed devices show transport (switch between active and available transports), create and destroy for builtin applets, and the kind and language of each applet. Config writes are limited to 2 KB.
 
 ### Changed
+- **CoAP presence**: `COAP_IDLE_TIMEOUT_SEC` default is now `180` (was `120`). An Observe registration no longer keeps a silent device online. The device goes `offline` after 180 seconds without any message from it.
 - **Navigation**: sidebar items are grouped under visual section headings with icons (`Devices`, `Monitoring`, `Administration`); `Docs` moved to the top bar next to the theme toggle and user menu; page-header docs links were removed for consistency.
 - **Account page**: `Users` is merged into **Account** (`/settings/account`) with `Members`, `Invitations` and `Integrations` tabs, account info shown as summary cards above the tabs, `/users` redirecting to `/settings/account?tab=members`, and a direct Account link in the top-right user menu.
 - **Device page**: the MQTT and CoAP endpoint rows in the connection card are replaced by a link to Settings, which lists the broker, WebSocket, CoAP and DTLS endpoints. The CoAP observers list is no longer shown on the device page; it stays on Transport → CoAP.
@@ -39,6 +42,10 @@ All notable changes to Cogitor IoT Platform are documented in this file.
 - **Access log secrets**: the access log records only the URL path. Query strings, including WebSocket `?token=`, are not written, and the firmware download token in `/ota/fw/{token}` is masked as `***`. Earlier builds wrote the full request URI.
 
 ### Fixed
+- **MQTT TLS client certificates**: `MQTT_TLS_CA` no longer requires client certificates. Previously it turned on mutual TLS on `:8883`, and the setup wizard's **Generate** filled that field, so tokens alone stopped working right after generating certificates. Client certificates are now set with `MQTT_TLS_CLIENT_AUTH`: `none` (default), `request` (verify a certificate if one is presented) or `require` (mutual TLS). An invalid value or `require` without `MQTT_TLS_CA` stops startup.
+- **MQTT TLS regeneration**: `POST /api/v1/mqtt/tls/regenerate` (platform admins) reissues the broker certificate at `MQTT_TLS_CERT`/`KEY`/`CA` after setup. The default keeps the CA and existing names; `new_ca: true` creates a new CA. Responses report `restart_required`. The CA key is needed for the default mode, so CAs created before this release must be replaced with `new_ca`. Calls are audited.
+- **MQTT TLS certificate names**: the setup wizard's `generate-tls` used only the browser's host name for the certificate CN and SAN, so the broker host devices use (`BROKER_HOST_PUBLIC`) was often missing. The wizard now has a **Certificate host names** field, the certificate covers every listed name plus `localhost` and `127.0.0.1`, and the broker host saved in the wizard is added automatically. The request accepts `hosts` (a list); `host` still works. The CA private key is now saved as `ca-key.pem` (0600) so later certificates can be issued under the same CA.
+- **Applet configuration on STM32**: the Save button and autostart toggle are disabled when the firmware's `applet-config` reply has no `config` object. Older firmware used to report a successful save that stored nothing. STM32 config writes are limited to 127 bytes.
 - **Mobile layout**: fixed horizontal overflow across narrow viewports (`min-width: 0` on main flex column, responsive wrappers on all Docs, Device Groups, Device Detail and Setup tables, horizontally scrollable `.nav-tabs`, wrapping page headers and plugin rows, 2-up mobile filter selects, symmetric mobile avatar button).
 - **Audit log**: an empty filter result was returned as `null`, which crashed the Audit Log page when filtering by `login_blocked`. It now returns `[]`, and the client treats a non-array response as empty.
 - **Backend writes**: best-effort database writes log their failures instead of failing silently.
@@ -48,9 +55,12 @@ All notable changes to Cogitor IoT Platform are documented in this file.
 - **Device groups**: product and tag groups showed no member devices.
 
 ### Upgrade notes
+- MQTT mutual TLS is off unless `MQTT_TLS_CLIENT_AUTH=require` is set. If you relied on `MQTT_TLS_CA` to require client certificates, add that variable on upgrade.
 - Set `JWT_SECRET` (or `AUTH_JWT_SECRET`) before starting 1.12.0; the platform will not start with the public development default.
 - CoAP is enabled by default: UDP `:5683` and DTLS `:5684` are opened. Restrict them with a firewall, or set `COAP_ENABLED=false`, if the platform should not accept CoAP.
 - Migration `009_perf_indexes.sql` runs on startup.
+- Migration `010_dtls_psk.sql` adds `devices.dtls_psk`. Existing devices keep the token-derived DTLS key until they are created or rotated with `dtls_psk` enabled.
+- If CoAP devices send less often than every 3 minutes, raise `COAP_IDLE_TIMEOUT_SEC` (the old default was 120).
 
 ## [1.11.0] - 2026-12-03
 

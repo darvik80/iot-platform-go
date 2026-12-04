@@ -8,6 +8,14 @@ import {
   isValidAppletName,
   parseAutostart,
   splitInstallChunks,
+  detectAppletProtocol,
+  normalizeReportedApps,
+  transportState,
+  configSetRequest,
+  configFits,
+  EMBED_CONFIG_MAX_BYTES,
+  STM32_CONFIG_MAX_BYTES,
+  stm32ConfigSupported,
 } from './codec.ts';
 import { en } from '../../i18n/en.ts';
 import { ru } from '../../i18n/ru.ts';
@@ -63,4 +71,59 @@ test('all applets.* i18n keys exist in both en and ru', () => {
   const enKeys = Object.keys(en).filter((k) => k.startsWith('applets.')).sort();
   const ruKeys = Object.keys(ru).filter((k) => k.startsWith('applets.')).sort();
   assert.deepEqual(enKeys, ruKeys);
+});
+
+test('detectAppletProtocol: embed when transport block is present, stm32 otherwise', () => {
+  assert.equal(detectAppletProtocol({ transport: { active: 'coap', available: ['coap', 'mqtt'] } }), 'embed');
+  assert.equal(detectAppletProtocol({ apps: { http: 'running' } }), 'stm32');
+  assert.equal(detectAppletProtocol(undefined), 'stm32');
+});
+
+test('normalizeReportedApps reads both string and object shapes', () => {
+  const embed = normalizeReportedApps({
+    coap: { kind: 'builtin', state: 'running', ram: 10468, version: '1.0.0' },
+    thermo: { kind: 'script', state: 'stopped', ram: 0, version: '0.3.1' },
+  });
+  assert.deepEqual(embed[0], { name: 'coap', state: 'running', kind: 'builtin', version: '1.0.0', ram: 10468 });
+  assert.equal(embed[1].kind, 'script');
+  const stm32 = normalizeReportedApps({ http: 'running', site: 'stopped' });
+  assert.deepEqual(stm32.map((r) => [r.name, r.state]), [['http', 'running'], ['site', 'stopped']]);
+  assert.deepEqual(normalizeReportedApps(null), []);
+  assert.deepEqual(normalizeReportedApps(['x']), []);
+});
+
+test('transportState exposes active transport and filters available list', () => {
+  assert.deepEqual(transportState({ transport: { active: 'mqtt', available: ['coap', 'mqtt', 7] } }), { active: 'mqtt', available: ['coap', 'mqtt'] });
+  assert.deepEqual(transportState({}), { available: [] });
+});
+
+test('configSetRequest uses applet/config-set for embed and applet-config for stm32', () => {
+  assert.deepEqual(configSetRequest('embed', 'thermo', { periodS: 120 }), {
+    method: 'applet',
+    params: { action: 'config-set', name: 'thermo', config: { periodS: 120 } },
+  });
+  assert.deepEqual(configSetRequest('stm32', 'iot', { logLevel: 'warn' }, true), {
+    method: 'applet-config',
+    params: { name: 'iot', action: 'set', config: { logLevel: 'warn' }, autostart: true },
+  });
+});
+
+test('configFits enforces the 2 KB embed config limit', () => {
+  assert.equal(EMBED_CONFIG_MAX_BYTES, 2048);
+  assert.equal(configFits({ a: 1 }), true);
+  assert.equal(configFits({ big: 'x'.repeat(2100) }), false);
+});
+
+test('configFits honours an explicit STM32 limit of 127 bytes', () => {
+  assert.equal(STM32_CONFIG_MAX_BYTES, 127);
+  assert.equal(configFits({ a: 1 }, STM32_CONFIG_MAX_BYTES), true);
+  assert.equal(configFits({ big: 'x'.repeat(130) }, STM32_CONFIG_MAX_BYTES), false);
+});
+
+test('stm32ConfigSupported requires a config object in the applet-config reply', () => {
+  assert.equal(stm32ConfigSupported({ name: 'iot', autostart: true, config: {} }), true);
+  assert.equal(stm32ConfigSupported({ autostart: { iot: true } }), false);
+  assert.equal(stm32ConfigSupported(undefined), false);
+  assert.equal(stm32ConfigSupported(null), false);
+  assert.equal(stm32ConfigSupported(['config']), false);
 });

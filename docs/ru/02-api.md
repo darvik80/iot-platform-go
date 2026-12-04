@@ -495,6 +495,7 @@ JSON-тела ограничены **128 КиБ**; неизвестные пол
 |-------|------|------|----------|
 | GET | `/metrics` | public | Метрики Prometheus |
 | GET | `/api/v1/mqtt/ca.pem` | public | CA-сертификат MQTT TLS (404, если `MQTT_TLS_CA` не задан) |
+| POST | `/api/v1/mqtt/tls/regenerate` | platform admin | Перевыпустить серверный сертификат MQTT TLS по `MQTT_TLS_CERT`/`KEY`/`CA`: `{ "hosts"?: [...], "new_ca"?: false }`. Имена из текущего сертификата сохраняются. `new_ca: true` создаёт новый CA, которому должны доверять все устройства. Применяется после перезапуска брокера |
 | любой | `/mcp` | authenticated | Встроенный MCP-сервер (Streamable HTTP), см. [10-mcp.md](10-mcp.md) |
 
 ### Мастер настройки
@@ -506,7 +507,7 @@ JSON-тела ограничены **128 КиБ**; неизвестные пол
 | GET | `/api/v1/setup/state` | Текущее состояние мастера |
 | POST | `/api/v1/setup/step` | Сохранить шаг мастера |
 | POST | `/api/v1/setup/apply` | Применить конфигурацию, создать первый аккаунт и администратора |
-| POST | `/api/v1/setup/generate-tls` | Сгенерировать MQTT TLS `ca.pem`, `cert.pem`, `key.pem`: `{ "host"?, "dir"? }` |
+| POST | `/api/v1/setup/generate-tls` | Сгенерировать MQTT TLS `ca.pem`, `cert.pem`, `key.pem`: `{ "hosts"?: [...], "dir"? }` (`hosts`: все имена брокера для CN/SAN сертификата; `host` тоже принимается) |
 
 ---
 

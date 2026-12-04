@@ -139,7 +139,7 @@ The guiding principle: **one process, one binary, zero external SaaS**.
 | F-701 | Embedded MQTT broker (mochi-mqtt) in the platform process — no external broker required | P0 | ✅ |
 | F-702 | Device ACL scoped to `{product}.{device}` identity (up/down topics only) | P0 | ✅ |
 | F-703 | Optional MQTT-over-WebSocket listener | P2 | ✅ |
-| F-707 | Optional MQTT over TLS listener (`:8883`, optional mTLS via `MQTT_TLS_CA`) | P1 | ✅ |
+| F-707 | Optional MQTT over TLS listener (`:8883`, optional mTLS via `MQTT_TLS_CLIENT_AUTH=require`) | P1 | ✅ |
 | F-704 | LWT-based presence detection (online/offline) | P0 | ✅ |
 | F-705 | MQTT monitoring page: live sessions, broker event trail (auth, connect, ACL, ingest) | P0 | ✅ |
 | F-706 | NTP sync: device sends time request, platform responds with `serverRecvTime` / `serverSendTime` | P1 | ✅ |

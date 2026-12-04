@@ -1,7 +1,9 @@
 package services
 
 import (
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
@@ -53,6 +55,20 @@ type DeviceInput struct {
 	AutoOTA     *bool    `json:"auto_ota"`
 	CollectLogs *bool    `json:"collect_logs"`
 	LogLevel    *string  `json:"log_level"`
+	// DTLSPSK issues a separate 32-byte DTLS-PSK key for this device (embed
+	// firmware). The key is returned once in the credentials and changes on
+	// rotate. Leave false for STM32 and other firmware that derives the PSK from
+	// the access token.
+	DTLSPSK bool `json:"dtls_psk"`
+}
+
+// newDTLSPSK returns a fresh 32-byte DTLS-PSK key as 64 hex characters.
+func newDTLSPSK() (string, error) {
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(buf), nil
 }
 
 func validLogLevel(s string) bool {
@@ -237,6 +253,16 @@ func (p *Platform) CreateDevice(accountID int64, in DeviceInput) (*models.Device
 		return nil, nil, err
 	}
 	id, _ := res.LastInsertId()
+	dtlsPSK := ""
+	if in.DTLSPSK {
+		dtlsPSK, err = newDTLSPSK()
+		if err != nil {
+			return nil, nil, err
+		}
+		if _, err := p.DB.Exec(`UPDATE devices SET dtls_psk=?, updated_at=? WHERE id=?`, dtlsPSK, now, id); err != nil {
+			return nil, nil, err
+		}
+	}
 	if !usesSecret {
 		if _, err := p.DB.Exec(`INSERT INTO device_credentials(device_pk, account_id, token_hash, token_prefix, created_at) VALUES(?,?,?,?,?)`,
 			id, pr.AccountID, hash, prefix, now); err != nil && p.Log != nil {
@@ -259,7 +285,7 @@ func (p *Platform) CreateDevice(accountID int64, in DeviceInput) (*models.Device
 			return nil, nil, err
 		}
 	}
-	creds := p.deviceCreds(in.ProductID, in.DeviceID, credential, style)
+	creds := p.deviceCreds(in.ProductID, in.DeviceID, credential, style, dtlsPSK)
 	if p.Log != nil {
 		p.Log.Info("device created", "product", in.ProductID, "device", in.DeviceID, "mqtt_user", creds.Username, "token_prefix", prefix)
 	}
@@ -303,15 +329,26 @@ func (p *Platform) RotateDeviceToken(id int64) (*models.DeviceCredentials, error
 			p.Log.Warn("failed to insert device credential history", "device_id", id, "err", err)
 		}
 	}
+	// A separate DTLS-PSK key is rotated together with the token.
+	dtlsPSK := ""
+	if d.DTLSPSKEnabled {
+		dtlsPSK, err = newDTLSPSK()
+		if err != nil {
+			return nil, err
+		}
+		if _, err := p.DB.Exec(`UPDATE devices SET dtls_psk=?, updated_at=? WHERE id=?`, dtlsPSK, now, id); err != nil {
+			return nil, err
+		}
+	}
 	p.refreshDeviceMap(id)
 	if p.Log != nil {
-		args := []any{"product", d.ProductID, "device", d.DeviceID, "style", d.TopicStyle}
+		args := []any{"product", d.ProductID, "device", d.DeviceID, "style", d.TopicStyle, "dtls_psk", d.DTLSPSKEnabled}
 		if !dl.UsesSecret() {
 			args = append(args, "token_prefix", auth.TokenPrefix(credential))
 		}
 		p.Log.Info("device credential rotated", args...)
 	}
-	return p.deviceCreds(d.ProductID, d.DeviceID, credential, d.TopicStyle), nil
+	return p.deviceCreds(d.ProductID, d.DeviceID, credential, d.TopicStyle, dtlsPSK), nil
 }
 
 func (p *Platform) UpdateDevice(id int64, in DeviceInput) (*models.Device, error) {
@@ -445,7 +482,9 @@ func (p *Platform) DeleteDevice(id int64) error {
 	return nil
 }
 
-func (p *Platform) deviceCreds(productID, deviceID, token, style string) *models.DeviceCredentials {
+// deviceCreds builds the credential bundle. dtlsPSK is the separate DTLS-PSK key
+// (hex); when empty, the DTLS block carries the legacy key derived from the token.
+func (p *Platform) deviceCreds(productID, deviceID, token, style, dtlsPSK string) *models.DeviceCredentials {
 	host := p.Cfg.Platform.BrokerHostPublic
 	port := p.Cfg.MQTT.PublicPort()
 	wsURL := p.Cfg.MQTT.WSPublicURL(host)
@@ -487,12 +526,15 @@ func (p *Platform) deviceCreds(productID, deviceID, token, style string) *models
 	}
 	c.Snippet = dl.Snippet(productID, deviceID, host, token)
 	if p.Cfg.CoAP.Enabled && p.Cfg.CoAP.PublicDTLSPortNum() > 0 {
-		// The PSK must match what the CoAP DTLS server looks up: the alink
-		// secret when one exists, otherwise the SHA-256 of the access token
-		// (the value stored in devices.access_token_hash).
+		// The PSK must match what the CoAP DTLS server looks up: the separate
+		// DTLS-PSK key when issued, otherwise the alink secret, otherwise the
+		// SHA-256 of the access token (the value stored in devices.access_token_hash).
 		psk := auth.HashToken(token)
 		if dl.UsesSecret() {
 			psk = token
+		}
+		if dtlsPSK != "" {
+			psk = dtlsPSK
 		}
 		dtlsPort := p.Cfg.CoAP.PublicDTLSPortNum()
 		c.DTLS = &models.DTLSCredentials{

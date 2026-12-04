@@ -516,7 +516,8 @@ Configuration priority (first non-empty wins): **OS env → `./config.yml` → `
 | `MQTT_TLS_ADDR` | `:8883` | MQTT over TLS listen (requires cert + key) |
 | `MQTT_TLS_CERT` | | Path to TLS certificate (enables TLS when set with key) |
 | `MQTT_TLS_KEY` | | Path to TLS private key |
-| `MQTT_TLS_CA` | | Path to CA cert (enables mutual TLS when set) |
+| `MQTT_TLS_CA` | | Path to the CA cert devices trust (served at `/api/v1/mqtt/ca.pem`); does not enable mTLS |
+| `MQTT_TLS_CLIENT_AUTH` | `none` | `none` (token only), `request` (verify a client cert if presented) or `require` (mutual TLS, needs `MQTT_TLS_CA`) |
 | `MQTT_PUBLIC_PORT` / `MQTT_WS_PUBLIC_PORT` / `MQTT_TLS_PUBLIC_PORT` | listen port | Port announced to devices when the host maps a different one (Docker `-p 11883:1883`) |
 | `SQLITE_PATH` | `/opt/iot-platform/lib/platform.db` | SQLite database file (legacy, use DATABASE_DSN) |
 | `DATABASE_DRIVER` | `sqlite` | Database driver: `sqlite` or `postgres` |

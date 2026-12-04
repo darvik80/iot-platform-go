@@ -299,11 +299,25 @@ func (s *Server) Status() models.CoAPStatus {
 	}
 }
 
+// staleDevices removes and returns the devices that have not been heard from since
+// cutoff. Observers do not count as activity: a silent device is offline even when
+// it still holds an Observe registration. The caller holds s.mu.
+func staleDevices(states map[int64]*deviceState, cutoff time.Time) []*models.Device {
+	var out []*models.Device
+	for id, st := range states {
+		if st.lastSeen.Before(cutoff) {
+			out = append(out, st.device)
+			delete(states, id)
+		}
+	}
+	return out
+}
+
 // sweepLoop marks idle CoAP devices offline after IdleTimeout.
 func (s *Server) sweepLoop(ctx context.Context) {
 	timeout := s.cfg.IdleTimeout
 	if timeout <= 0 {
-		timeout = 120 * time.Second
+		timeout = 180 * time.Second
 	}
 	interval := timeout / 3
 	if interval < 5*time.Second {
@@ -320,14 +334,8 @@ func (s *Server) sweepLoop(ctx context.Context) {
 			return
 		case <-ticker.C:
 			cutoff := time.Now().Add(-timeout)
-			var expired []*models.Device
 			s.mu.Lock()
-			for id, st := range s.devices {
-				if st.lastSeen.Before(cutoff) && len(st.observers) == 0 {
-					expired = append(expired, st.device)
-					delete(s.devices, id)
-				}
-			}
+			expired := staleDevices(s.devices, cutoff)
 			s.mu.Unlock()
 			for _, d := range expired {
 				s.plat.MarkOffline(d, "coap_timeout")

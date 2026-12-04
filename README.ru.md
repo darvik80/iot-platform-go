@@ -449,7 +449,8 @@ platform/v1/commands/{account_slug}/{product_id}/{device_id}/ota
 | `MQTT_TLS_ADDR` | `:8883` | MQTT over TLS (требует cert + key) |
 | `MQTT_TLS_CERT` | | Путь к TLS-сертификату (включает TLS при указании с ключом) |
 | `MQTT_TLS_KEY` | | Путь к приватному ключу TLS |
-| `MQTT_TLS_CA` | | Путь к CA-сертификату (включает mutual TLS) |
+| `MQTT_TLS_CA` | | Путь к CA-сертификату, которому доверяют устройства (`/api/v1/mqtt/ca.pem`); mTLS не включает |
+| `MQTT_TLS_CLIENT_AUTH` | `none` | `none` (только токен), `request` или `require` (взаимный TLS, нужен `MQTT_TLS_CA`) |
 | `MQTT_PUBLIC_PORT` / `MQTT_WS_PUBLIC_PORT` / `MQTT_TLS_PUBLIC_PORT` | порт слушателя | Порт для устройств, если хост пробрасывает другой (Docker `-p 11883:1883`) |
 | `SQLITE_PATH` | `/opt/iot-platform/lib/platform.db` | Файл БД SQLite (legacy, используйте DATABASE_DSN) |
 | `DATABASE_DRIVER` | `sqlite` | Драйвер БД: `sqlite` или `postgres` |

@@ -29,7 +29,8 @@ mqtt:
   # tls_addr: ":8883"                                 # env: MQTT_TLS_ADDR  —  MQTT over TLS
   # tls_cert: "/opt/iot-platform/etc/certs/mqtt/cert.pem"   # env: MQTT_TLS_CERT
   # tls_key: "/opt/iot-platform/etc/certs/mqtt/key.pem"     # env: MQTT_TLS_KEY
-  # tls_ca: "/opt/iot-platform/etc/certs/mqtt/ca.pem"       # env: MQTT_TLS_CA  —  optional: enables mutual TLS
+  # tls_ca: "/opt/iot-platform/etc/certs/mqtt/ca.pem"       # env: MQTT_TLS_CA  —  CA devices trust (does not enable mTLS)
+  # tls_client_auth: "require"                              # env: MQTT_TLS_CLIENT_AUTH  —  none (default) | request | require (mTLS, needs tls_ca)
   # WebSocket URL announced to clients when WS is published through a reverse proxy / CDN.
   # Empty = ws://{broker_host_public}:{ws port}/
   # ws_public_url: "wss://iot.example.com/mqtt"             # env: MQTT_WS_PUBLIC_URL

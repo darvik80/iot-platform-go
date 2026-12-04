@@ -152,6 +152,7 @@ func (s *Server) Router() http.Handler {
 
 				r.Get("/overview", s.overview)
 				r.Get("/mqtt", s.mqttStatus)
+				r.Post("/mqtt/tls/regenerate", s.requirePlatformAdmin(s.regenerateMQTTTLS))
 				r.Get("/coap", s.coapStatus)
 				s.monitoringRoutes(r)
 				s.deviceGroupRoutes(r)

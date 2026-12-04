@@ -3,6 +3,7 @@ package coap
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -56,6 +57,27 @@ func New(cfg config.CoAPConfig, plat *services.Platform, log *slog.Logger) *Serv
 	}
 }
 
+// pskForDevice returns the DTLS-PSK key for an authenticated identity. A separate
+// DTLS-PSK key (hex, 32 bytes) wins when the device has one. Otherwise the legacy
+// key is used: the alink secret, or the stored SHA-256 of the access token, which
+// STM32 firmware derives on the device.
+func pskForDevice(d *models.Device) ([]byte, error) {
+	if d == nil || !d.Enabled {
+		return nil, errors.New("unknown or disabled device")
+	}
+	if d.DTLSPSK != "" {
+		key, err := hex.DecodeString(d.DTLSPSK)
+		if err != nil || len(key) != 32 {
+			return nil, errors.New("invalid dtls psk")
+		}
+		return key, nil
+	}
+	if d.AlinkSecret != "" {
+		return []byte(d.AlinkSecret), nil
+	}
+	return []byte(d.AccessTokenHash), nil
+}
+
 // Start launches configured CoAP listeners (plain UDP and/or DTLS PSK).
 func (s *Server) Start(ctx context.Context) error {
 	if !s.cfg.Enabled {
@@ -91,14 +113,7 @@ func (s *Server) Start(ctx context.Context) error {
 	if strings.TrimSpace(s.cfg.DTLSAddr) != "" {
 		dtlsCfg := &piondtls.Config{
 			PSK: func(hint []byte) ([]byte, error) {
-				d := s.plat.ResolveByClientID(string(hint))
-				if d == nil || !d.Enabled {
-					return nil, errors.New("unknown or disabled device")
-				}
-				if d.AlinkSecret != "" {
-					return []byte(d.AlinkSecret), nil
-				}
-				return []byte(d.AccessTokenHash), nil
+				return pskForDevice(s.plat.ResolveByClientID(string(hint)))
 			},
 			PSKIdentityHint: []byte("cogitor-iot"),
 			CipherSuites: []piondtls.CipherSuiteID{
@@ -209,7 +224,6 @@ func (s *Server) handleRequest(w mux.ResponseWriter, r *mux.Message) {
 			return
 		}
 	}
-
 	jsonBody, err := decodeToJSON(reqCF, hasCF, rawBody)
 	if err != nil {
 		s.note(d.AccountID, "warn", "bad_payload", d.ProductID+"."+d.DeviceID, remote, subPath, err.Error(), len(rawBody))

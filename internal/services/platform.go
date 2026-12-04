@@ -110,7 +110,7 @@ const deviceSelect = `SELECT d.id, d.product_pk, pr.product_id, d.device_id, d.n
 	       COALESCE((SELECT value_json FROM device_attributes_desired WHERE device_pk = d.id AND key = 'logsEnabled'), 'false'),
 	       COALESCE((SELECT value_json FROM device_attributes_desired WHERE device_pk = d.id AND key = 'logLevel'), ''),
 	       d.enabled, COALESCE(pr.account_id,0), COALESCE(a.slug,''),
-	       d.created_at, d.updated_at
+	       d.created_at, d.updated_at, COALESCE(d.dtls_psk,'')
 	FROM devices d JOIN products pr ON pr.id = d.product_pk LEFT JOIN accounts a ON a.id = pr.account_id`
 
 func (p *Platform) ReloadDeviceMaps() error {
@@ -350,7 +350,6 @@ type AuditEntry struct {
 	CreatedAt  int64   `json:"created_at"`
 }
 
-
 func (p *Platform) RetentionLoop(ctx context.Context) {
 	t := time.NewTicker(1 * time.Hour)
 	defer t.Stop()
@@ -439,16 +438,18 @@ func scanDevice(row interface{ Scan(dest ...any) error }) (*models.Device, error
 	var alinkSecret sql.NullString
 	var lastSeen sql.NullInt64
 	var enabled, autoOTA int
-	var logsEnabledJSON, logLevelJSON string
+	var logsEnabledJSON, logLevelJSON, dtlsPSK string
 	err := row.Scan(&d.ID, &d.ProductPK, &d.ProductID, &d.DeviceID, &d.Name, &d.Description, &tags,
 		&tokenHash, &d.TokenPrefix, &d.Status, &lastSeen, &d.LastIP, &d.FwVersion, &d.TopicStyle, &alinkSecret, &autoOTA, &logsEnabledJSON, &logLevelJSON, &enabled,
-		&d.AccountID, &d.AccountSlug, &d.CreatedAt, &d.UpdatedAt)
+		&d.AccountID, &d.AccountSlug, &d.CreatedAt, &d.UpdatedAt, &dtlsPSK)
 	if err != nil {
 		return nil, err
 	}
 	d.Tags = parseTags(tags)
 	d.AccessTokenHash = tokenHash.String
 	d.AlinkSecret = alinkSecret.String
+	d.DTLSPSK = dtlsPSK
+	d.DTLSPSKEnabled = dtlsPSK != ""
 	d.LastSeenAt = nullInt64(lastSeen)
 	d.AutoOTA = autoOTA == 1
 	d.CollectLogs = logsEnabledJSON == "true"

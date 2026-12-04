@@ -26,20 +26,24 @@ type Device struct {
 	Status          string   `json:"status"`
 	// Transports lists the live sessions ("mqtt", "coap"). Filled by the device
 	// list query only; not stored.
-	Transports      []string `json:"transports,omitempty"`
-	LastSeenAt      *int64   `json:"last_seen_at"`
-	LastIP          string   `json:"last_ip"`
-	FwVersion       string   `json:"fw_version"`
-	TopicStyle      string   `json:"topic_style"`
-	AlinkSecret     string   `json:"alink_secret,omitempty"`
-	AutoOTA         bool     `json:"auto_ota"`
-	CollectLogs     bool     `json:"collect_logs"`
-	LogLevel        string   `json:"log_level,omitempty"`
-	Enabled         bool     `json:"enabled"`
-	AccountID       int64    `json:"account_id"`
-	AccountSlug     string   `json:"account_slug,omitempty"`
-	CreatedAt       int64    `json:"created_at"`
-	UpdatedAt       int64    `json:"updated_at"`
+	Transports  []string `json:"transports,omitempty"`
+	LastSeenAt  *int64   `json:"last_seen_at"`
+	LastIP      string   `json:"last_ip"`
+	FwVersion   string   `json:"fw_version"`
+	TopicStyle  string   `json:"topic_style"`
+	AlinkSecret string   `json:"alink_secret,omitempty"`
+	// DTLSPSK is the separate 32-byte DTLS-PSK key (hex). It is never part of
+	// device JSON: the key is returned once, in the credentials of create and rotate.
+	DTLSPSK        string `json:"-"`
+	DTLSPSKEnabled bool   `json:"dtls_psk_enabled"`
+	AutoOTA        bool   `json:"auto_ota"`
+	CollectLogs    bool   `json:"collect_logs"`
+	LogLevel       string `json:"log_level,omitempty"`
+	Enabled        bool   `json:"enabled"`
+	AccountID      int64  `json:"account_id"`
+	AccountSlug    string `json:"account_slug,omitempty"`
+	CreatedAt      int64  `json:"created_at"`
+	UpdatedAt      int64  `json:"updated_at"`
 }
 
 type DeviceProvisionWiFi struct {
@@ -69,7 +73,7 @@ type DeviceCredentials struct {
 	DeviceID     string           `json:"device_id"`
 	AccessToken  string           `json:"access_token"`
 	DeviceSecret string           `json:"device_secret,omitempty"` // alink style: the HMAC secret (password equivalent)
-	Username     string           `json:"username"` // MQTT user = {product}.{device}, alink = {device}&{product}
+	Username     string           `json:"username"`                // MQTT user = {product}.{device}, alink = {device}&{product}
 	ClientID     string           `json:"client_id"`
 	BrokerHost   string           `json:"broker_host"`
 	BrokerPort   int              `json:"broker_port"`

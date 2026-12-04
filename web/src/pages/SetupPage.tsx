@@ -370,7 +370,14 @@ export function SetupPage() {
             <div>
               <label className="form-label">CA Certificate Path</label>
               <input name="mqtt_tls_ca" className="form-control mono" defaultValue={state.mqtt_tls_ca} placeholder="/opt/iot-platform/etc/certs/mqtt/ca.pem" />
-              <div className="form-text">CA cert for mutual TLS (optional). Auto-filled when using Generate.</div>
+              <div className="form-text">CA certificate that devices trust, served at /api/v1/mqtt/ca.pem. It does not turn on mutual TLS (set MQTT_TLS_CLIENT_AUTH=require for that). Auto-filled when using Generate.</div>
+            </div>
+            <div>
+              <label className="form-label">Certificate host names</label>
+              <input name="mqtt_tls_hosts" className="form-control mono" defaultValue={window.location.hostname || 'localhost'} placeholder="iot-mqtt.example.com, 192.0.2.10" />
+              <div className="form-text">
+                Every name devices use to reach the broker (the MQTT host, e.g. <span className="mono">iot-mqtt.example.com</span>), separated by commas. Used for the certificate CN and SAN.
+              </div>
             </div>
             <div className="d-flex gap-2 align-items-start">
               <button
@@ -381,10 +388,13 @@ export function SetupPage() {
                   setGeneratingTLS(true);
                   setError('');
                   try {
-                    const host = window.location.hostname || 'localhost';
+                    const hosts = (document.querySelector<HTMLInputElement>('[name=mqtt_tls_hosts]')?.value ?? '')
+                      .split(',')
+                      .map((h) => h.trim())
+                      .filter(Boolean);
                     const res = await api<{ cert_path: string; key_path: string; ca_path: string }>('/setup/generate-tls', {
                       method: 'POST',
-                      body: JSON.stringify({ host }),
+                      body: JSON.stringify({ hosts: hosts.length ? hosts : [window.location.hostname || 'localhost'] }),
                     });
                     const certInput = document.querySelector<HTMLInputElement>('[name=mqtt_tls_cert]');
                     const keyInput = document.querySelector<HTMLInputElement>('[name=mqtt_tls_key]');

@@ -11,7 +11,7 @@ Cogitor IoT Platform includes an embedded **CoAP** server alongside MQTT, suppor
 | `COAP_ENABLED` | `true` | Enable embedded CoAP server |
 | `COAP_ADDR` | `:5683` | Plain UDP listen address (empty disables UDP) |
 | `COAP_DTLS_ADDR` | `:5684` | CoAPS (DTLS PSK) listen address (empty disables DTLS) |
-| `COAP_IDLE_TIMEOUT_SEC` | `120` | Mark CoAP device `offline` after this many idle seconds (when no Observe is active) |
+| `COAP_IDLE_TIMEOUT_SEC` | `180` | Mark CoAP device `offline` after this many seconds without any message from it. An active Observe registration does not count as activity, so a silent device goes offline even while observing |
 | `COAP_PUBLIC_PORT` | `0` | Public UDP port announced in settings (`0` = listen port) |
 | `COAP_DTLS_PUBLIC_PORT` | `0` | Public DTLS port announced in settings (`0` = listen port) |
 
@@ -24,8 +24,13 @@ Cogitor IoT Platform includes an embedded **CoAP** server alongside MQTT, suppor
    - ThingsBoard-compatible path: `/api/v1/<token>/telemetry` and `/api/v1/<token>/attributes`
 2. **DTLS PSK (`coaps://host:5684`)**:
    - `PSKIdentityHint`: `<product_id>.<device_id>`
-   - `PSK`: `device.alink_secret` if configured, otherwise `SHA-256(access_token)` (hex)
+   - `PSK`, in order of precedence:
+     1. the device's own 32-byte key (64 hex characters) when DTLS PSK issuing is enabled for the device (`dtls_psk` on create, or on token rotation); the key is returned in the device credentials
+     2. `device.alink_secret` if configured
+     3. `SHA-256(access_token)` (hex). This is the default and what existing STM32 firmware uses
    - No `?token=` query parameter is required once the DTLS handshake succeeds.
+
+Payloads that do not fit into one datagram use CoAP block-wise transfer (RFC 7959). Uploads with `Block1` are reassembled by the server before the handler runs, and responses are sliced when the request carries `Block2`.
 
 ---
 

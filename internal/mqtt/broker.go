@@ -123,7 +123,7 @@ func (b *Broker) Start() error {
 		}
 		b.tlsListenAddr = tlsAddr
 		b.log.Info("mqtt tls listening", "addr", tlsAddr, "url", b.cfg.MQTT.TLSPublicURL(b.cfg.Platform.BrokerHostPublic),
-			"mutual_tls", b.cfg.MQTT.TLSCA != "")
+			"client_auth", b.cfg.MQTT.TLSClientAuth)
 	}
 	b.server = s
 	errCh := make(chan error, 1)
@@ -159,10 +159,30 @@ func (b *Broker) sessionCleanupLoop() {
 	}
 }
 
+// clientAuthMode maps MQTT_TLS_CLIENT_AUTH to the tls.ClientAuthType it selects.
+func clientAuthMode(v string) (tls.ClientAuthType, error) {
+	switch v {
+	case "", "none":
+		return tls.NoClientCert, nil
+	case "request":
+		return tls.VerifyClientCertIfGiven, nil
+	case "require":
+		return tls.RequireAndVerifyClientCert, nil
+	default:
+		return tls.NoClientCert, fmt.Errorf("MQTT_TLS_CLIENT_AUTH must be none, request or require, got %q", v)
+	}
+}
+
 // loadTLSConfig builds a tls.Config from the configured cert/key files.
-// If MQTT_TLS_CA is set, mutual TLS (client certificate verification) is enabled.
+// MQTT_TLS_CA is the CA devices verify the broker against. Client certificates are
+// checked only when MQTT_TLS_CLIENT_AUTH is "request" or "require", so token-only
+// devices connect without a certificate by default.
 // Paths may be absolute or relative (resolved against the executable directory).
 func (b *Broker) loadTLSConfig() (*tls.Config, error) {
+	clientAuth, err := clientAuthMode(b.cfg.MQTT.TLSClientAuth)
+	if err != nil {
+		return nil, err
+	}
 	certPath := resolveTLSPath(b.cfg.MQTT.TLSCert)
 	keyPath := resolveTLSPath(b.cfg.MQTT.TLSKey)
 
@@ -185,7 +205,12 @@ func (b *Broker) loadTLSConfig() (*tls.Config, error) {
 			return nil, fmt.Errorf("invalid CA certificate(s)")
 		}
 		cfg.ClientCAs = pool
-		cfg.ClientAuth = tls.RequireAndVerifyClientCert
+	}
+	if clientAuth != tls.NoClientCert {
+		if cfg.ClientCAs == nil {
+			return nil, fmt.Errorf("MQTT_TLS_CLIENT_AUTH=%s needs MQTT_TLS_CA to verify client certificates", b.cfg.MQTT.TLSClientAuth)
+		}
+		cfg.ClientAuth = clientAuth
 	}
 	return cfg, nil
 }

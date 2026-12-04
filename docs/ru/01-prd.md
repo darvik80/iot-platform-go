@@ -139,7 +139,7 @@ Cogitor IoT Platform — **self-hosted, одно-бинарный IoT-бэкен
 | F-701 | Встроенный MQTT-брокер (mochi-mqtt) — внешний не нужен | P0 | ✅ |
 | F-702 | ACL устройств по `{product}.{device}` (только up/down топики) | P0 | ✅ |
 | F-703 | Опциональный MQTT-over-WebSocket | P2 | ✅ |
-| F-707 | Опциональный слушатель MQTT over TLS (`:8883`, опционально mTLS через `MQTT_TLS_CA`) | P1 | ✅ |
+| F-707 | Опциональный слушатель MQTT over TLS (`:8883`, опционально mTLS через `MQTT_TLS_CLIENT_AUTH=require`) | P1 | ✅ |
 | F-704 | LWT-присутствие (онлайн/офлайн) | P0 | ✅ |
 | F-705 | Страница мониторинга MQTT: сессии, события брокера | P0 | ✅ |
 | F-706 | NTP-синхронизация: `serverRecvTime` / `serverSendTime` | P1 | ✅ |

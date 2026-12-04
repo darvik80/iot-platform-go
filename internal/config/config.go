@@ -35,7 +35,13 @@ type MQTTConfig struct {
 	TLSAddr string
 	TLSCert string
 	TLSKey  string
-	TLSCA   string
+	// TLSCA is the CA devices use to verify the broker. It is served at /api/v1/mqtt/ca.pem
+	// and, when TLSClientAuth is not "none", also verifies client certificates.
+	TLSCA string
+	// TLSClientAuth controls client certificates on the TLS listener: "none" (default,
+	// token auth only), "request" (verify a certificate when one is presented) or
+	// "require" (mutual TLS). Setting TLSCA alone does not enable mutual TLS.
+	TLSClientAuth string
 
 	// Highest topic alias an MQTT 5 client may use on one connection in each
 	// direction; announced in CONNACK. 0 turns topic aliases off.
@@ -199,12 +205,13 @@ func Load() Config {
 			Addr: getenv("METRICS_ADDR", ":9102"),
 		},
 		MQTT: MQTTConfig{
-			Addr:    getenv("MQTT_ADDR", ":1883"),
-			WSAddr:  getenv("MQTT_WS_ADDR", ":8083"),
-			TLSAddr: getenv("MQTT_TLS_ADDR", ":8883"),
-			TLSCert: getenv("MQTT_TLS_CERT", ""),
-			TLSKey:  getenv("MQTT_TLS_KEY", ""),
-			TLSCA:   getenv("MQTT_TLS_CA", ""),
+			Addr:          getenv("MQTT_ADDR", ":1883"),
+			WSAddr:        getenv("MQTT_WS_ADDR", ":8083"),
+			TLSAddr:       getenv("MQTT_TLS_ADDR", ":8883"),
+			TLSCert:       getenv("MQTT_TLS_CERT", ""),
+			TLSKey:        getenv("MQTT_TLS_KEY", ""),
+			TLSCA:         getenv("MQTT_TLS_CA", ""),
+			TLSClientAuth: strings.ToLower(strings.TrimSpace(getenv("MQTT_TLS_CLIENT_AUTH", "none"))),
 
 			TopicAliasMax: getenvInt("MQTT_TOPIC_ALIAS_MAX", 10),
 
@@ -217,7 +224,7 @@ func Load() Config {
 			Enabled:        getenvBool("COAP_ENABLED", true),
 			Addr:           getenv("COAP_ADDR", ":5683"),
 			DTLSAddr:       getenv("COAP_DTLS_ADDR", ":5684"),
-			IdleTimeout:    time.Duration(getenvInt("COAP_IDLE_TIMEOUT_SEC", 120)) * time.Second,
+			IdleTimeout:    time.Duration(getenvInt("COAP_IDLE_TIMEOUT_SEC", 180)) * time.Second,
 			PublicPort:     getenvInt("COAP_PUBLIC_PORT", 0),
 			PublicDTLSPort: getenvInt("COAP_DTLS_PUBLIC_PORT", 0),
 		},
