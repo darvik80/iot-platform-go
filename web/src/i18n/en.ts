@@ -413,6 +413,7 @@ export const en: Record<string, string> = {
   'device.metrics': 'Device metrics',
   'device.rotateToken': 'Rotate token',
   'device.rotateTokenConfirm': 'Rotate token? Device must be updated with the new credential.',
+  'device.rotateDtlsPsk': 'Also issue a separate DTLS-PSK key (embed firmware). It stays on for later rotations.',
   'device.rotateSecret': 'Rotate secret',
   'device.rotateSecretConfirm': 'Rotate deviceSecret? Device firmware must be updated with the new secret.',
   'device.deleteDevice': 'Delete device',

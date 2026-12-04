@@ -32,7 +32,7 @@ type Backend interface {
 	UpdateDevice(ctx context.Context, id int64, in DeviceUpdate) (any, error)
 	DeleteDevice(ctx context.Context, id int64) error
 	SetDeviceEnabled(ctx context.Context, id int64, enabled bool) error
-	RotateDeviceToken(ctx context.Context, id int64) (any, error)
+	RotateDeviceToken(ctx context.Context, id int64, dtlsPSK bool) (any, error)
 
 	CreateProduct(ctx context.Context, in services.ProductInput) (any, error)
 	UpdateProduct(ctx context.Context, id int64, in ProductUpdate) (any, error)

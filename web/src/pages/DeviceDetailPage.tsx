@@ -24,7 +24,7 @@ export function DeviceDetailPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const t = useT();
-  const { activeMembership } = useAuth();
+  const { activeMembership, settings } = useAuth();
   const [detail, setDetail] = useState<DeviceDetail | null>(null);
   const [creds, setCreds] = useState<DeviceCredentials | null>(null);
   const [error, setError] = useState('');
@@ -34,6 +34,7 @@ export function DeviceDetailPage() {
   const [otaBusy, setOtaBusy] = useState(false);
   const [tab, setTab] = useState<DetailTab>('overview');
   const [confirmAction, setConfirmAction] = useState<'rotateToken' | 'deleteDevice' | null>(null);
+  const [rotateDtlsPsk, setRotateDtlsPsk] = useState(false);
   const [editingTags, setEditingTags] = useState(false);
   const [newTag, setNewTag] = useState('');
 
@@ -229,7 +230,10 @@ export function DeviceDetailPage() {
               <button
                 type="button"
                 className="btn btn-primary btn-sm"
-                onClick={() => setConfirmAction('rotateToken')}
+                onClick={() => {
+                  setRotateDtlsPsk(false);
+                  setConfirmAction('rotateToken');
+                }}
               >
                 {devDialect.credential === 'secret' ? t('device.rotateSecret') : t('device.rotateToken')}
               </button>
@@ -466,10 +470,31 @@ export function DeviceDetailPage() {
         <ConfirmModal
           message={devDialect.credential === 'secret' ? t('device.rotateSecretConfirm') : t('device.rotateTokenConfirm')}
           danger={false}
+          extra={
+            settings?.coap_dtls_port && !d.dtls_psk_enabled ? (
+              <div className="form-check mt-3">
+                <input
+                  id="rotate-dtls-psk"
+                  className="form-check-input"
+                  type="checkbox"
+                  checked={rotateDtlsPsk}
+                  onChange={(e) => setRotateDtlsPsk(e.target.checked)}
+                />
+                <label htmlFor="rotate-dtls-psk" className="form-check-label small">
+                  {t('device.rotateDtlsPsk')}
+                </label>
+              </div>
+            ) : null
+          }
           onConfirm={async () => {
             setConfirmAction(null);
             try {
-              setCreds(await api<DeviceCredentials>(`/devices/${d.id}/token/rotate`, { method: 'POST', body: '{}' }));
+              setCreds(
+                await api<DeviceCredentials>(`/devices/${d.id}/token/rotate`, {
+                  method: 'POST',
+                  body: JSON.stringify({ dtls_psk: rotateDtlsPsk }),
+                }),
+              );
             } catch (e) {
               toast.error(errorMsg(e));
             }

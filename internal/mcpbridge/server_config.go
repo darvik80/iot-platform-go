@@ -16,6 +16,13 @@ type deviceRefIn struct {
 	DeviceID  string `json:"device_id,omitempty" jsonschema:"device_id when resolving by identity"`
 }
 
+type rotateDeviceIn struct {
+	ID        int64  `json:"id,omitempty" jsonschema:"platform device primary key"`
+	ProductID string `json:"product_id,omitempty" jsonschema:"product_id when resolving by identity"`
+	DeviceID  string `json:"device_id,omitempty" jsonschema:"device_id when resolving by identity"`
+	DTLSPSK   bool   `json:"dtls_psk,omitempty" jsonschema:"issue a separate DTLS-PSK key for the device (embed firmware); kept on for later rotations"`
+}
+
 type productRefIn struct {
 	ID int64 `json:"id" jsonschema:"product primary key"`
 }
@@ -161,13 +168,13 @@ func registerConfigTools(s *mcp.Server, backend Backend) {
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "rotate_device_token",
-		Description: "Issue new device credentials and revoke the old ones. The new token/secret is shown only in this response; the device must be reprovisioned.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, in deviceRefIn) (*mcp.CallToolResult, any, error) {
+		Description: "Issue new device credentials and revoke the old ones. The new token/secret is shown only in this response; the device must be reprovisioned. dtls_psk=true also issues a separate DTLS-PSK key (embed firmware) and keeps it for later rotations.",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, in rotateDeviceIn) (*mcp.CallToolResult, any, error) {
 		id, err := resolveDeviceID(ctx, backend, in.ID, in.ProductID, in.DeviceID)
 		if err != nil {
 			return errResult(err), nil, nil
 		}
-		out, err := backend.RotateDeviceToken(ctx, id)
+		out, err := backend.RotateDeviceToken(ctx, id, in.DTLSPSK)
 		if err != nil {
 			return errResult(err), nil, nil
 		}

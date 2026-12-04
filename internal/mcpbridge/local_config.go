@@ -115,7 +115,7 @@ func (l *Local) SetDeviceEnabled(_ context.Context, id int64, enabled bool) erro
 	return nil
 }
 
-func (l *Local) RotateDeviceToken(_ context.Context, id int64) (any, error) {
+func (l *Local) RotateDeviceToken(_ context.Context, id int64, dtlsPSK bool) (any, error) {
 	if err := l.requireWrite(); err != nil {
 		return nil, err
 	}
@@ -123,11 +123,11 @@ func (l *Local) RotateDeviceToken(_ context.Context, id int64) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	creds, err := l.Plat.RotateDeviceToken(id)
+	creds, err := l.Plat.RotateDeviceTokenWithDTLSPSK(id, dtlsPSK)
 	if err != nil {
 		return nil, err
 	}
-	l.audit("rotate_token", "device", d.ProductID+"."+d.DeviceID, map[string]any{"id": id})
+	l.audit("rotate_token", "device", d.ProductID+"."+d.DeviceID, map[string]any{"id": id, "dtls_psk": dtlsPSK})
 	return creds, nil
 }
 

@@ -141,7 +141,7 @@ Product schema details (methods, metrics, attributes): [09-product-schema.md](09
 
 | Method | Path |
 |--------|------|
-| POST | `/devices/{id}/token/rotate` | Rotate token; returns new credentials **once**. Old MQTT session is disconnected |
+| POST | `/devices/{id}/token/rotate` | Rotate token; returns new credentials **once**. Optional body `{"dtls_psk": true}` also turns on the device's DTLS-PSK key (kept for later rotations). Old MQTT session is disconnected |
 | POST | `/devices/{id}/enable` | Enable device |
 | POST | `/devices/{id}/disable` | Disable; MQTT session is dropped |
 

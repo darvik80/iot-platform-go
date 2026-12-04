@@ -413,6 +413,7 @@ export const ru: Record<string, string> = {
   'device.metrics': 'Метрики устройства',
   'device.rotateToken': 'Ротация токена',
   'device.rotateTokenConfirm': 'Ротировать токен? Устройство должно быть обновлено новым учётным данным.',
+  'device.rotateDtlsPsk': 'Также выдать отдельный ключ DTLS-PSK (прошивка embed). Он сохраняется для последующих ротаций.',
   'device.rotateSecret': 'Ротация секрета',
   'device.rotateSecretConfirm': 'Ротировать deviceSecret? Прошивку устройства нужно обновить новым секретом.',
   'device.deleteDevice': 'Удалить устройство',

@@ -114,7 +114,7 @@ func TestDTLSCredentialsOnlyOnCreateAndRotate(t *testing.T) {
 		t.Errorf("uri = %q", creds.DTLS.URI)
 	}
 
-	rotAny, err := op.RotateDeviceToken(ctx, dev.ID)
+	rotAny, err := op.RotateDeviceToken(ctx, dev.ID, false)
 	if err != nil {
 		t.Fatalf("rotate: %v", err)
 	}

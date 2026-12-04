@@ -56,6 +56,42 @@ func TestDTLSPSKIssuedOnCreateAndRotated(t *testing.T) {
 	}
 }
 
+// An existing device gets its separate key by rotating with enable=true, and the setting
+// then sticks for later plain rotations.
+func TestDTLSPSKEnabledByRotation(t *testing.T) {
+	p := dtlsTestPlatform(t)
+	if _, err := p.CreateProduct(1, ProductInput{ProductID: "embed", Name: "Embed"}); err != nil {
+		t.Fatalf("CreateProduct: %v", err)
+	}
+	dev, creds, err := p.CreateDevice(1, DeviceInput{ProductID: "embed", DeviceID: "esp-2"})
+	if err != nil {
+		t.Fatalf("CreateDevice: %v", err)
+	}
+	if creds.DTLS == nil || creds.DTLS.PSK != auth.HashToken(creds.AccessToken) {
+		t.Fatal("device created without dtls_psk must start on the token-derived key")
+	}
+
+	enabled, err := p.RotateDeviceTokenWithDTLSPSK(dev.ID, true)
+	if err != nil {
+		t.Fatalf("RotateDeviceTokenWithDTLSPSK: %v", err)
+	}
+	if enabled.DTLS == nil || len(enabled.DTLS.PSK) != 64 || enabled.DTLS.PSK == auth.HashToken(enabled.AccessToken) {
+		t.Fatalf("enable on rotation must issue a separate 64-hex psk: %+v", enabled.DTLS)
+	}
+	stored, _ := p.GetDevice(dev.ID)
+	if !stored.DTLSPSKEnabled || stored.DTLSPSK != enabled.DTLS.PSK {
+		t.Fatal("enabled psk must be stored on the device")
+	}
+
+	plain, err := p.RotateDeviceToken(dev.ID)
+	if err != nil {
+		t.Fatalf("RotateDeviceToken: %v", err)
+	}
+	if plain.DTLS == nil || len(plain.DTLS.PSK) != 64 || plain.DTLS.PSK == enabled.DTLS.PSK {
+		t.Fatal("a later plain rotation must keep the setting and issue a new psk")
+	}
+}
+
 func TestDTLSPSKDefaultsToLegacyTokenKey(t *testing.T) {
 	p := dtlsTestPlatform(t)
 	if _, err := p.CreateProduct(1, ProductInput{ProductID: "stm", Name: "STM"}); err != nil {

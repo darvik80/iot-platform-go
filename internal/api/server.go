@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -765,13 +767,22 @@ func (s *Server) rotateToken(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, err.Error())
 		return
 	}
-	creds, err := s.Plat.RotateDeviceToken(id)
+	// The body is optional. dtls_psk: true turns on the device's DTLS-PSK key (kept on for later rotations).
+	var req struct {
+		DTLSPSK bool `json:"dtls_psk"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		writeErr(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+	creds, err := s.Plat.RotateDeviceTokenWithDTLSPSK(id, req.DTLSPSK)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	uid := userFrom(r).ID
-	s.Plat.Audit(accountFrom(r.Context()), &uid, "user", "rotate_token", "device", strconv.FormatInt(id, 10), nil)
+	s.Plat.Audit(accountFrom(r.Context()), &uid, "user", "rotate_token", "device", strconv.FormatInt(id, 10),
+		map[string]any{"dtls_psk": req.DTLSPSK})
 	writeJSON(w, http.StatusOK, creds)
 }
 

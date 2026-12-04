@@ -105,6 +105,8 @@ export interface Device {
   log_level?: string;
   last_seen_at?: number | null;
   enabled?: boolean;
+  // A separate DTLS-PSK key is issued for this device (embed firmware).
+  dtls_psk_enabled?: boolean;
   // Live sessions on this device: "mqtt" and/or "coap". Only the list endpoint fills it.
   transports?: ('mqtt' | 'coap')[];
 }

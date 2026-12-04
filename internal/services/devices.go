@@ -293,6 +293,13 @@ func (p *Platform) CreateDevice(accountID int64, in DeviceInput) (*models.Device
 }
 
 func (p *Platform) RotateDeviceToken(id int64) (*models.DeviceCredentials, error) {
+	return p.RotateDeviceTokenWithDTLSPSK(id, false)
+}
+
+// RotateDeviceTokenWithDTLSPSK rotates the device credentials. enableDTLSPSK turns on the
+// device's separate DTLS-PSK key and keeps it on for later rotations; false keeps the
+// device's current setting.
+func (p *Platform) RotateDeviceTokenWithDTLSPSK(id int64, enableDTLSPSK bool) (*models.DeviceCredentials, error) {
 	d, err := p.GetDevice(id)
 	if err != nil {
 		return nil, err
@@ -331,7 +338,7 @@ func (p *Platform) RotateDeviceToken(id int64) (*models.DeviceCredentials, error
 	}
 	// A separate DTLS-PSK key is rotated together with the token.
 	dtlsPSK := ""
-	if d.DTLSPSKEnabled {
+	if d.DTLSPSKEnabled || enableDTLSPSK {
 		dtlsPSK, err = newDTLSPSK()
 		if err != nil {
 			return nil, err
@@ -342,7 +349,7 @@ func (p *Platform) RotateDeviceToken(id int64) (*models.DeviceCredentials, error
 	}
 	p.refreshDeviceMap(id)
 	if p.Log != nil {
-		args := []any{"product", d.ProductID, "device", d.DeviceID, "style", d.TopicStyle, "dtls_psk", d.DTLSPSKEnabled}
+		args := []any{"product", d.ProductID, "device", d.DeviceID, "style", d.TopicStyle, "dtls_psk", dtlsPSK != ""}
 		if !dl.UsesSecret() {
 			args = append(args, "token_prefix", auth.TokenPrefix(credential))
 		}

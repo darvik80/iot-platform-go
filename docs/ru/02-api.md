@@ -141,7 +141,7 @@ WebSocket для real-time обновлений: `GET /api/v1/ws?token=<jwt>` �
 
 | Метод | Путь |
 |-------|------|
-| POST | `/devices/{id}/token/rotate` | Ротация токена; возвращает новые credentials **один раз**. Старая MQTT-сессия отключается |
+| POST | `/devices/{id}/token/rotate` | Ротация токена; возвращает новые credentials **один раз**. Необязательное тело `{"dtls_psk": true}` также включает DTLS-PSK ключ устройства (сохраняется для следующих ротаций). Старая MQTT-сессия отключается |
 | POST | `/devices/{id}/enable` | Включить устройство |
 | POST | `/devices/{id}/disable` | Отключить; MQTT-сессия сбрасывается |
 
