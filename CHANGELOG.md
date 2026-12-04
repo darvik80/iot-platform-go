@@ -14,6 +14,10 @@ All notable changes to Cogitor IoT Platform are documented in this file.
 - **Failed sign-in auditing**: `login_failed` and `login_blocked` entries in the audit log. Passwords are never stored.
 - **Light theme**: switch between Dark, Light and Auto (system) in the user menu, or toggle Dark/Light from the top bar. Preference is persisted in `localStorage` without flash on reload.
 - **Docs**: CoAP connection section and Transport monitoring in the in-app documentation; CoAP diagnostics in the README; refreshed architecture diagram and dashboard screenshots.
+- **Applets tab**: shown on the device page when the device reports `features: ["applets"]`. Lists applets with state, RAM and references; start, stop, restart and remove; details with manifest metadata, autostart and editable properties (`applet-config` `set`). Install and update of `.app` and `.json` files over RPC in 192-byte chunks, with progress and cancel. Operator console (`cmd`) with allowed commands only. Read-only when the device is offline or the role is viewer.
+- **Per-component log files**: `LOG_DIR` writes `web.log` (HTTP access), `mqtt.log` (broker) and `platform.log` (everything else) next to stdout. Each file rotates at 50 MiB and keeps 5 backups.
+- **Device groups**: the page lists member devices for each group, and product and tag groups resolve their members.
+- **Mobile tables**: data tables render as cards below 768 px, with each cell labelled by its column header.
 
 ### Changed
 - **Navigation**: sidebar items are grouped under visual section headings with icons (`Devices`, `Monitoring`, `Administration`); `Docs` moved to the top bar next to the theme toggle and user menu; page-header docs links were removed for consistency.
@@ -23,11 +27,16 @@ All notable changes to Cogitor IoT Platform are documented in this file.
 - **Events**: date-range filter, "load older" and a refresh that merges new rows instead of replacing the list.
 - **Transport tabs**: both panels stay mounted and a hidden panel does not poll, so switching tabs no longer flashes empty values.
 - **Database**: migration `009_perf_indexes.sql` replaces the single device status index with `(product_pk, status)`, drops a redundant audit index and adds indexes for retention deletes, account feeds, monitoring ranges, credential history and OTA lookups.
+- **Access log**: HTTP requests are logged as structured records with `method`, `path`, `status`, `ms`, `ip` and `req_id` (text or JSON, per `LOG_FORMAT`).
+- **Events**: the `Type / module` column is labelled `Module`.
+- **Device page**: the `Metrics+` tab is removed. Monitoring dashboards cover the same data; the `/devices/{id}/dashboard` API is unchanged.
+- **Product page**: the `Reset to ESP presets` button is renamed `Reset to Presets`.
 
 ### Security
 - **MQTT device ACL**: short-topic style devices are limited to their own topics; the ACL is narrower than in 1.11.0.
 - **Dev JWT secret**: the platform refuses to start outside setup mode with the public development `JWT_SECRET` default. Set a real secret before upgrading.
 - **Event and log scoping**: event and log account filters use each row's own `account_id`.
+- **Access log secrets**: the access log records only the URL path. Query strings, including WebSocket `?token=`, are not written, and the firmware download token in `/ota/fw/{token}` is masked as `***`. Earlier builds wrote the full request URI.
 
 ### Fixed
 - **Mobile layout**: fixed horizontal overflow across narrow viewports (`min-width: 0` on main flex column, responsive wrappers on all Docs, Device Groups, Device Detail and Setup tables, horizontally scrollable `.nav-tabs`, wrapping page headers and plugin rows, 2-up mobile filter selects, symmetric mobile avatar button).
@@ -35,6 +44,8 @@ All notable changes to Cogitor IoT Platform are documented in this file.
 - **Backend writes**: best-effort database writes log their failures instead of failing silently.
 - **Device lookups**: refreshing one device's broker and token mapping no longer rescans every device.
 - **Tests**: temporary directory cleanup retries on Windows, where SQLite can keep files locked.
+- **Retention**: the hourly cleanup failed on `ingest_dedup` with `no such column: id` on every run, so deduplication rows were never removed. Rows are now deleted by their composite key.
+- **Device groups**: product and tag groups showed no member devices.
 
 ### Upgrade notes
 - Set `JWT_SECRET` (or `AUTH_JWT_SECRET`) before starting 1.12.0; the platform will not start with the public development default.
