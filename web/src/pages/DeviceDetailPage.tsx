@@ -10,18 +10,21 @@ import { MetricCards } from '../components/MetricCards';
 import { RpcConsole } from '../components/RpcConsole';
 import { SeverityBadge, StatusBadge } from '../components/StatusBadge';
 import { DevicePlugins } from '../components/DevicePlugins';
+import { DeviceApplets } from '../components/DeviceApplets';
 import { errorMsg, useToast } from '../components/Toast';
 import { formatOtaProgress } from '../utils/format';
 import { useT } from '../i18n/I18nContext';
+import { useAuth } from '../auth/AuthContext';
 import type { DeviceCredentials, DeviceDetail, Firmware, OTAJob, DashboardPanel, DashboardResponse } from '../types';
 
-type DetailTab = 'overview' | 'metrics';
+type DetailTab = 'overview' | 'metrics' | 'applets';
 
 export function DeviceDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const toast = useToast();
   const t = useT();
+  const { activeMembership } = useAuth();
   const [detail, setDetail] = useState<DeviceDetail | null>(null);
   const [creds, setCreds] = useState<DeviceCredentials | null>(null);
   const [error, setError] = useState('');
@@ -116,6 +119,11 @@ export function DeviceDetailPage() {
   const c = detail.connection;
   const connDialect = dialectOf(c.topic_style);
   const devDialect = dialectOf(d.topic_style);
+  // Applets tab appears only when the device reports the "applets" feature (spec §2).
+  const features = detail.reported?.features;
+  const appletsSupported = Array.isArray(features) && features.includes('applets');
+  const canWrite = activeMembership?.role === 'admin' || activeMembership?.role === 'operator';
+  const currentTab: DetailTab = tab === 'applets' && !appletsSupported ? 'overview' : tab;
 
   return (
     <div>
@@ -165,18 +173,34 @@ export function DeviceDetailPage() {
       {/* Tab navigation */}
       <ul className="nav nav-tabs mb-3">
         <li className="nav-item">
-          <button className={`nav-link${tab === 'overview' ? ' active' : ''}`} onClick={() => setTab('overview')}>
+          <button className={`nav-link${currentTab === 'overview' ? ' active' : ''}`} onClick={() => setTab('overview')}>
             {t('device.overview')}
           </button>
         </li>
         <li className="nav-item">
-          <button className={`nav-link${tab === 'metrics' ? ' active' : ''}`} onClick={() => { setTab('metrics'); }}>
+          <button className={`nav-link${currentTab === 'metrics' ? ' active' : ''}`} onClick={() => { setTab('metrics'); }}>
             {t('device.metricsPlus')}
           </button>
         </li>
+        {appletsSupported && (
+          <li className="nav-item">
+            <button className={`nav-link${currentTab === 'applets' ? ' active' : ''}`} onClick={() => setTab('applets')}>
+              {t('device.applets')}
+            </button>
+          </li>
+        )}
       </ul>
 
-      {tab === 'overview' && (<>
+      {currentTab === 'applets' && (
+        <DeviceApplets
+          deviceId={d.id}
+          online={d.status === 'online'}
+          reportedApps={(detail.reported?.apps as Record<string, unknown> | undefined) ?? undefined}
+          canWrite={canWrite}
+        />
+      )}
+
+      {currentTab === 'overview' && (<>
       <div className="row g-3">
         <div className="col-lg-6">
           <div className="panel">
@@ -461,7 +485,7 @@ export function DeviceDetailPage() {
       </div>
       </>)}
 
-      {tab === 'metrics' && (
+      {currentTab === 'metrics' && (
         <div>
           {dashLoading && <p className="muted">{t('device.loadingDashboard')}</p>}
           {dashboard && !dashboard.length && <p className="muted">{t('device.noDashboardPanels')}</p>}
