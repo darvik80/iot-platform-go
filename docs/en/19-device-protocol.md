@@ -228,7 +228,7 @@ Not available over CoAP: attribute request (`a/req`, reported cannot be read bac
 
 ## 7. Applets (RPC and UART)
 
-Applets are driven by ordinary RPC (`r/req` → `r/res`, `code: 0`, 30 s timeout) and, on STM32, by the `cmd` console. The dashboard does not upload script sources (`source-*`); UART/RPC on the device is enough for scripts.
+Applets are driven by ordinary RPC (`r/req` → `r/res`, `code: 0`, 30 s timeout) and by the `cmd` console in the dashboard for every device family. The dashboard does not upload script sources (`source-*`); UART/RPC on the device is enough for scripts.
 
 | Reported key | Meaning |
 |---|---|

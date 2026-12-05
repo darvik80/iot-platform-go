@@ -16,10 +16,10 @@ import {
   transportState,
 } from './applets/codec';
 
-// Dynamic applets on the device. Two firmware families are supported:
-//  - STM32 (hello-stm32f4): chunked install, UART console, autostart.
-//  - embed (ESP32): builtin applets, create/destroy, transport switch via RPC.
-// Script source upload (source-*) is not exposed in the UI; UART/RPC is enough.
+// Dynamic applets on the device. Console, install, list/start/stop and details are
+// the same for every firmware. Protocol (stm32 vs embed) only changes which RPC
+// shape carries config/autostart; optional chrome (transport switch, create/destroy)
+// appears when the device reports those capabilities.
 
 type AppletListItem = {
   name: string;
@@ -102,7 +102,6 @@ export function DeviceApplets({
   const t = useT();
   const toast = useToast();
   const protocol = detectAppletProtocol(reported);
-  const isEmbed = protocol === 'embed';
   const transport = transportState(reported);
   const reportedRows = normalizeReportedApps(reported?.apps);
 
@@ -188,14 +187,9 @@ export function DeviceApplets({
     }
   };
 
-  // Stop/restart guards. embed: the active transport cannot be stopped by applet stop (switch instead)
-  // and refs > 0 blocks. STM32: iot keeps the connection and refs > 0 blocks.
+  // Stop/restart guards are capability-based, not firmware-family-based.
   const stopBlock = (r: Row): string => {
-    if (isEmbed) {
-      if (r.name === activeTransport) return t('applets.stopBlockedTransport');
-      if ((r.refs ?? 0) > 0) return t('applets.stopBlockedRefs', { n: r.refs ?? 0 });
-      return '';
-    }
+    if (activeTransport && r.name === activeTransport) return t('applets.stopBlockedTransport');
     if (r.name === 'iot') return t('applets.stopBlockedIot');
     if ((r.refs ?? 0) > 0) return t('applets.stopBlockedRefs', { n: r.refs ?? 0 });
     return '';
@@ -215,7 +209,7 @@ export function DeviceApplets({
     const stopDisabled = locked || !isRunning || !!stopReason;
     const restartDisabled = locked || !isRunning || !!stopReason;
     const isBuiltin = r.kind === 'builtin';
-    const isTransport = isEmbed && (r.name === activeTransport || transport.available.includes(r.name));
+    const isTransport = !!activeTransport && (r.name === activeTransport || transport.available.includes(r.name));
     const btn = (cls: string, disabled: boolean, onClick: () => void, label: string, key: string) => (
       <button key={key} type="button" className={`btn btn-sm ${cls}`} disabled={disabled} onClick={onClick}>
         {label}
@@ -225,90 +219,78 @@ export function DeviceApplets({
     const buttons: ReactNode[] = [];
     buttons.push(btn('btn-outline-secondary', !actionsEnabled || !!busy, () => setOpenName(r.name), t('applets.details'), 'details'));
 
-    if (isEmbed) {
-      if (isTransport) {
-        // Transport applets are switched with transport.set, never stopped or started directly.
-        return buttons;
-      }
-      if (r.state === 'missing') {
-        if (isBuiltin) buttons.push(btn('btn-outline-success', locked, () => void runAction(r.name, 'create'), t('applets.create'), 'create'));
-        return buttons;
-      }
-      if (!isRunning) {
-        buttons.push(btn('btn-outline-success', locked, () => void runAction(r.name, 'start'), busy === `${r.name}:start` ? '…' : t('applets.start'), 'start'));
-        if (isBuiltin) {
-          buttons.push(btn('btn-outline-danger', locked, () => void runAction(r.name, 'destroy'), t('applets.destroy'), 'destroy'));
-        }
-        return buttons;
-      }
-    } else if (r.name !== 'iot' && !isRunning) {
-      // STM32: update is a chunked install and needs the applet stopped; see the install modal.
-      buttons.push(btn('btn-outline-secondary', locked, () => setInstallTarget({ name: r.name, state: r.state }), t('applets.update'), 'update'));
+    // Transport applets are switched with transport.set, never stopped or started directly.
+    if (isTransport) return buttons;
+
+    if (r.state === 'missing') {
+      if (isBuiltin) buttons.push(btn('btn-outline-success', locked, () => void runAction(r.name, 'create'), t('applets.create'), 'create'));
+      return buttons;
     }
 
     if (!isRunning) {
-      buttons.push(btn('btn-outline-success', locked || isRunning, () => void runAction(r.name, 'start'), busy === `${r.name}:start` ? '…' : t('applets.start'), 'start'));
-    } else {
-      buttons.push(
-        <span key="stop" className="d-inline-block" title={stopReason || undefined}>
-          <button type="button" className="btn btn-sm btn-outline-danger" disabled={stopDisabled} onClick={() => void runAction(r.name, 'stop')}>
-            {busy === `${r.name}:stop` ? '…' : t('applets.stop')}
-          </button>
-        </span>,
-      );
-      // restart = stop + start on the device, so the same stop guards apply
-      buttons.push(
-        <span key="restart" className="d-inline-block" title={stopReason || undefined}>
-          <button type="button" className="btn btn-sm btn-outline-primary" disabled={restartDisabled} onClick={() => void runAction(r.name, 'restart')}>
-            {busy === `${r.name}:restart` ? '…' : t('applets.restart')}
-          </button>
-        </span>,
-      );
+      if (r.name !== 'iot') {
+        buttons.push(btn('btn-outline-secondary', locked, () => setInstallTarget({ name: r.name, state: r.state }), t('applets.update'), 'update'));
+      }
+      buttons.push(btn('btn-outline-success', locked, () => void runAction(r.name, 'start'), busy === `${r.name}:start` ? '…' : t('applets.start'), 'start'));
+      if (isBuiltin) {
+        buttons.push(btn('btn-outline-danger', locked, () => void runAction(r.name, 'destroy'), t('applets.destroy'), 'destroy'));
+      }
+      return buttons;
     }
+
+    buttons.push(
+      <span key="stop" className="d-inline-block" title={stopReason || undefined}>
+        <button type="button" className="btn btn-sm btn-outline-danger" disabled={stopDisabled} onClick={() => void runAction(r.name, 'stop')}>
+          {busy === `${r.name}:stop` ? '…' : t('applets.stop')}
+        </button>
+      </span>,
+    );
+    // restart = stop + start on the device, so the same stop guards apply
+    buttons.push(
+      <span key="restart" className="d-inline-block" title={stopReason || undefined}>
+        <button type="button" className="btn btn-sm btn-outline-primary" disabled={restartDisabled} onClick={() => void runAction(r.name, 'restart')}>
+          {busy === `${r.name}:restart` ? '…' : t('applets.restart')}
+        </button>
+      </span>,
+    );
     return buttons;
   };
 
   return (
     <div className="panel">
       <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-        {!isEmbed ? (
-          <div className="d-flex align-items-center gap-2">
-            <div className="btn-group btn-group-sm" role="group">
-              <button
-                type="button"
-                className={`btn ${subView === 'list' ? 'btn-primary' : 'btn-outline-secondary'}`}
-                onClick={() => setSubView('list')}
-              >
-                {t('device.applets')}
-              </button>
-              <button
-                type="button"
-                className={`btn ${subView === 'console' ? 'btn-primary' : 'btn-outline-secondary'}`}
-                onClick={() => setSubView('console')}
-              >
-                {t('applets.console')}
-              </button>
-            </div>
+        <div className="d-flex align-items-center gap-2">
+          <div className="btn-group btn-group-sm" role="group">
+            <button
+              type="button"
+              className={`btn ${subView === 'list' ? 'btn-primary' : 'btn-outline-secondary'}`}
+              onClick={() => setSubView('list')}
+            >
+              {t('device.applets')}
+            </button>
+            <button
+              type="button"
+              className={`btn ${subView === 'console' ? 'btn-primary' : 'btn-outline-secondary'}`}
+              onClick={() => setSubView('console')}
+            >
+              {t('applets.console')}
+            </button>
           </div>
-        ) : (
-          <div />
-        )}
+        </div>
 
         <div className="d-flex flex-wrap align-items-center gap-3 small">
           <span>{t('applets.summary', { running: running.length, total: rows.length })}</span>
           <span className="mono">{t('applets.ram', { kb: (ramTotal / 1024).toFixed(1) })}</span>
           {actionsEnabled && subView === 'list' && (
             <div className="d-flex gap-2">
-              {!isEmbed && (
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  disabled={!!busy || !!installTarget}
-                  onClick={() => setInstallTarget({})}
-                >
-                  {t('applets.installBtn')}
-                </button>
-              )}
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                disabled={!!busy || !!installTarget}
+                onClick={() => setInstallTarget({})}
+              >
+                {t('applets.installBtn')}
+              </button>
               <button
                 type="button"
                 className="btn btn-outline-secondary btn-sm"
@@ -328,7 +310,7 @@ export function DeviceApplets({
         </p>
       )}
 
-      {isEmbed && transport.available.length > 0 && (
+      {transport.available.length > 0 && (
         <div className="d-flex flex-wrap align-items-center gap-2 mb-3 small">
           <span className="muted">{t('applets.transport')}:</span>
           {transport.available.map((name) => (
@@ -346,7 +328,7 @@ export function DeviceApplets({
         </div>
       )}
 
-      {subView === 'console' && !isEmbed ? (
+      {subView === 'console' ? (
         <AppletConsole deviceId={deviceId} disabled={!actionsEnabled || !!installTarget} />
       ) : (
         <>
@@ -359,7 +341,7 @@ export function DeviceApplets({
                 <thead>
                   <tr>
                     <th>{t('applets.colName')}</th>
-                    {isEmbed && <th>{t('applets.colKind')}</th>}
+                    <th>{t('applets.colKind')}</th>
                     <th>{t('applets.colVersion')}</th>
                     <th>{t('applets.colState')}</th>
                     <th>{t('applets.colRam')}</th>
@@ -371,11 +353,9 @@ export function DeviceApplets({
                   {rows.map((r) => (
                     <tr key={r.name}>
                       <td className="mono">{r.name}</td>
-                      {isEmbed && (
-                        <td>
-                          {r.kind ? <span className="badge text-bg-light text-dark">{r.kind}</span> : <span className="muted">—</span>}
-                        </td>
-                      )}
+                      <td>
+                        {r.kind ? <span className="badge text-bg-light text-dark">{r.kind}</span> : <span className="muted">—</span>}
+                      </td>
                       <td className="mono small muted">{r.version ?? versions[r.name] ?? '—'}</td>
                       <td>
                         <span className={stateBadgeClass(r.state)}>{r.state}</span>
@@ -409,7 +389,7 @@ export function DeviceApplets({
         />
       )}
 
-      {installTarget && !isEmbed && (
+      {installTarget && (
         <AppletInstallModal
           deviceId={deviceId}
           initialName={installTarget.name}
@@ -446,11 +426,10 @@ function AppletDetails({
 }) {
   const t = useT();
   const toast = useToast();
-  const isEmbed = protocol === 'embed';
   const [info, setInfo] = useState<AppletInfo | null>(null);
   const [values, setValues] = useState<Record<string, unknown>>({});
   const [autostart, setAutostart] = useState<boolean | undefined>(undefined);
-  // STM32 only: undefined while loading, false when applet-config cannot store config.
+  // undefined while loading; false when applet-config cannot store config (older STM32).
   const [configSupported, setConfigSupported] = useState<boolean | undefined>(undefined);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -471,18 +450,16 @@ function AppletDetails({
         }
         setValues(initial);
 
-        // STM32 only: autostart comes from applet-config. embed keeps autostart on the device.
-        if (!isEmbed) {
-          try {
-            const cfgRes = await appletRpc<unknown>(deviceId, 'applet-config', { name, action: 'get' });
-            if (!cancelled) {
-              setAutostart(parseAutostart(cfgRes.data, name));
-              setConfigSupported(stm32ConfigSupported(cfgRes.data));
-            }
-          } catch {
-            // applet-config is missing on older firmware: nothing can be saved there.
-            if (!cancelled) setConfigSupported(false);
+        // Prefer applet-config when the firmware has it (autostart + STM32 config slot).
+        // Embed may reject the method; then config is saved via applet/config-set only.
+        try {
+          const cfgRes = await appletRpc<unknown>(deviceId, 'applet-config', { name, action: 'get' });
+          if (!cancelled) {
+            setAutostart(parseAutostart(cfgRes.data, name));
+            setConfigSupported(stm32ConfigSupported(cfgRes.data));
           }
+        } catch {
+          if (!cancelled && protocol === 'stm32') setConfigSupported(false);
         }
       } catch (e) {
         if (!cancelled) setError(errorMsg(e));
@@ -491,16 +468,17 @@ function AppletDetails({
     return () => {
       cancelled = true;
     };
-  }, [deviceId, name, isEmbed]);
+  }, [deviceId, name, protocol]);
 
   const kind = info?.manifest?.kind ?? info?.kind;
   const properties = info?.manifest?.properties ?? [];
   const removable = state !== 'running';
-  const removeAction = isEmbed && kind === 'builtin' ? 'destroy' : 'remove';
-  const hasEditable = properties.length > 0 || (!isEmbed && autostart !== undefined);
-  // STM32 firmware without applet-config support: show the state, but do not allow edits.
-  const configLocked = !isEmbed && configSupported !== true;
-  const configMax = isEmbed ? EMBED_CONFIG_MAX_BYTES : STM32_CONFIG_MAX_BYTES;
+  const removeAction = kind === 'builtin' ? 'destroy' : 'remove';
+  const hasEditable = properties.length > 0 || autostart !== undefined;
+  // Older STM32 without a config object on get: show values, but do not allow edits.
+  // Embed saves via applet/config-set and does not depend on applet-config.
+  const configLocked = protocol === 'stm32' && configSupported !== true;
+  const configMax = protocol === 'embed' ? EMBED_CONFIG_MAX_BYTES : STM32_CONFIG_MAX_BYTES;
 
   const save = async () => {
     setBusy(true);
@@ -548,7 +526,7 @@ function AppletDetails({
             <h5 className="modal-title">
               <span className="mono">{name}</span>
               {info?.manifest?.version && <span className="badge text-bg-secondary ms-2">{info.manifest.version}</span>}
-              {isEmbed && kind && <span className="badge text-bg-light text-dark ms-2">{kind}</span>}
+              {kind && <span className="badge text-bg-light text-dark ms-2">{kind}</span>}
             </h5>
             <button type="button" className="btn-close" aria-label={t('common.close')} onClick={onClose} />
           </div>
@@ -557,7 +535,7 @@ function AppletDetails({
             {!info && !error && <p className="muted small">{t('common.loading')}</p>}
             {info && (
               <>
-                {configLocked && configSupported === false && (
+                {configLocked && (
                   <div className="alert alert-warning py-2 small">{t('applets.configUnsupported')}</div>
                 )}
                 {info.manifest?.title && <div className="fw-semibold mb-1">{info.manifest.title}</div>}
@@ -584,7 +562,7 @@ function AppletDetails({
                       {!(info.manifest?.deps ?? []).length && <span className="muted">—</span>}
                     </div>
                   </div>
-                  {isEmbed && info.manifest?.lang && (
+                  {info.manifest?.lang && (
                     <div className="col-md-4">
                       <div className="muted mb-1">{t('applets.lang')}</div>
                       <span className="mono">
@@ -593,7 +571,7 @@ function AppletDetails({
                       </span>
                     </div>
                   )}
-                  {!isEmbed && autostart !== undefined && (
+                  {autostart !== undefined && (
                     <div className="col-md-4">
                       <div className="muted mb-1">{t('applets.autostart')}</div>
                       <div className="form-check form-switch">
