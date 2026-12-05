@@ -411,24 +411,78 @@ func nullInt64(n sql.NullInt64) *int64 {
 	return &v
 }
 
+const (
+	maxDeviceTags = 16
+	maxTagLen     = 64
+	// maxScopeDevices caps ResolveScope expansion used by monitoring alerts and
+	// widget queries so a broad tag/product cannot fan out into unbounded work.
+	maxScopeDevices = 500
+)
+
 func parseTags(s string) []string {
 	var tags []string
 	if s == "" {
 		return []string{}
 	}
 	_ = json.Unmarshal([]byte(s), &tags)
-	if tags == nil {
+	return normalizeTags(tags)
+}
+
+// normalizeTags trims, drops empties, dedupes, and caps count/length so tag
+// indexes stay bounded as fleets grow.
+func normalizeTags(tags []string) []string {
+	if len(tags) == 0 {
 		return []string{}
 	}
-	return tags
+	out := make([]string, 0, len(tags))
+	seen := make(map[string]struct{}, len(tags))
+	for _, raw := range tags {
+		tag := strings.TrimSpace(raw)
+		if tag == "" {
+			continue
+		}
+		if len(tag) > maxTagLen {
+			tag = tag[:maxTagLen]
+		}
+		if _, ok := seen[tag]; ok {
+			continue
+		}
+		seen[tag] = struct{}{}
+		out = append(out, tag)
+		if len(out) >= maxDeviceTags {
+			break
+		}
+	}
+	return out
 }
 
 func tagsJSON(tags []string) string {
-	if tags == nil {
-		tags = []string{}
-	}
+	tags = normalizeTags(tags)
 	b, _ := json.Marshal(tags)
 	return string(b)
+}
+
+// syncDeviceTags replaces the indexed tag rows for a device. devices.tags JSON
+// remains the API payload; this table is the lookup index.
+func (p *Platform) syncDeviceTags(accountID, deviceID int64, tags []string) error {
+	if accountID <= 0 || deviceID <= 0 {
+		return fmt.Errorf("invalid account or device for tag sync")
+	}
+	tags = normalizeTags(tags)
+	tx, err := p.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`DELETE FROM device_tags WHERE device_id=?`, deviceID); err != nil {
+		return err
+	}
+	for _, tag := range tags {
+		if _, err := tx.Exec(`INSERT INTO device_tags(device_id, account_id, tag) VALUES(?,?,?)`, deviceID, accountID, tag); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func scanDevice(row interface{ Scan(dest ...any) error }) (*models.Device, error) {

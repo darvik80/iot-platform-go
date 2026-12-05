@@ -201,6 +201,7 @@ func (p *Platform) CreateDevice(accountID int64, in DeviceInput) (*models.Device
 	if in.Name == "" {
 		in.Name = in.DeviceID
 	}
+	in.Tags = normalizeTags(in.Tags)
 	style := in.TopicStyle
 	if style == "" {
 		style = pr.TopicStyleDefault
@@ -253,6 +254,10 @@ func (p *Platform) CreateDevice(accountID int64, in DeviceInput) (*models.Device
 		return nil, nil, err
 	}
 	id, _ := res.LastInsertId()
+	if err := p.syncDeviceTags(pr.AccountID, id, in.Tags); err != nil {
+		_, _ = p.DB.Exec(`DELETE FROM devices WHERE id=?`, id)
+		return nil, nil, err
+	}
 	dtlsPSK := ""
 	if in.DTLSPSK {
 		dtlsPSK, err = newDTLSPSK()
@@ -367,8 +372,10 @@ func (p *Platform) UpdateDevice(id int64, in DeviceInput) (*models.Device, error
 		d.Name = in.Name
 	}
 	d.Description = in.Description
+	tagsChanged := false
 	if in.Tags != nil {
-		d.Tags = in.Tags
+		d.Tags = normalizeTags(in.Tags)
+		tagsChanged = true
 	}
 	if in.AutoOTA != nil {
 		d.AutoOTA = *in.AutoOTA
@@ -412,6 +419,11 @@ func (p *Platform) UpdateDevice(id int64, in DeviceInput) (*models.Device, error
 		d.Name, d.Description, tagsJSON(d.Tags), autoOTA, db.NowMS(), id)
 	if err != nil {
 		return nil, err
+	}
+	if tagsChanged {
+		if err := p.syncDeviceTags(d.AccountID, id, d.Tags); err != nil {
+			return nil, err
+		}
 	}
 	if styleChanged {
 		// drop the old style's sessions — switching back requires a fresh

@@ -2,6 +2,7 @@ package services
 
 import (
 	"encoding/json"
+	"fmt"
 	"sort"
 	"strings"
 
@@ -24,7 +25,7 @@ type DeviceQuery struct {
 	// Transport is "mqtt", "coap" or "none" (no live session). Empty = any.
 	Transport string
 	// GroupID keeps only the members of this device group (manual or dynamic scope).
-	// 0 = no filter. Membership is resolved with the group's own scope rules.
+	// 0 = no filter. Membership is applied in SQL (indexed for tag/product groups).
 	GroupID int64
 	// StaleSecs keeps only devices not seen for at least this many seconds,
 	// including devices that were never seen. 0 = no filter.
@@ -74,18 +75,6 @@ func (f DeviceQuery) orderBy() string {
 // QueryDevices returns one page of devices and the total number of devices
 // matching the filter.
 func (p *Platform) QueryDevices(f DeviceQuery) ([]models.Device, int, error) {
-	var members map[int64]bool
-	if f.GroupID > 0 {
-		ids, err := p.GetDeviceGroupMembers(f.AccountID, f.GroupID)
-		if err != nil {
-			return nil, 0, err
-		}
-		members = make(map[int64]bool, len(ids))
-		for _, id := range ids {
-			members[id] = true
-		}
-	}
-
 	var conds []string
 	var args []any
 	if f.AccountID > 0 {
@@ -106,10 +95,14 @@ func (p *Platform) QueryDevices(f DeviceQuery) ([]models.Device, int, error) {
 		args = append(args, like, like, like)
 	}
 	if tag := strings.TrimSpace(f.Tag); tag != "" {
-		// tags is a JSON array; match the encoded string literal, quotes included.
-		enc, _ := json.Marshal(tag)
-		conds = append(conds, `d.tags LIKE ? ESCAPE '\'`)
-		args = append(args, "%"+escapeLike(string(enc))+"%")
+		// Indexed membership — avoids scanning devices.tags JSON for every row.
+		conds = append(conds, `EXISTS (SELECT 1 FROM device_tags t WHERE t.device_id=d.id AND t.account_id=? AND t.tag=?)`)
+		args = append(args, f.AccountID, tag)
+	}
+	if f.GroupID > 0 {
+		if err := p.appendGroupFilter(&conds, &args, f.AccountID, f.GroupID); err != nil {
+			return nil, 0, err
+		}
 	}
 	if f.StaleSecs > 0 {
 		cutoff := db.NowMS() - f.StaleSecs*1000
@@ -121,9 +114,9 @@ func (p *Platform) QueryDevices(f DeviceQuery) ([]models.Device, int, error) {
 		where = ` WHERE ` + strings.Join(conds, ` AND `)
 	}
 
-	// Transport and group membership are not SQL columns: filter in memory.
-	if f.Transport != "" || members != nil {
-		return p.queryDevicesFiltered(f, members, deviceSelect+where+f.orderBy(), args)
+	// Transport depends on live sessions held in memory, so that filter pages in Go.
+	if f.Transport != "" {
+		return p.queryDevicesFiltered(f, deviceSelect+where+f.orderBy(), args)
 	}
 
 	var total int
@@ -145,9 +138,51 @@ func (p *Platform) QueryDevices(f DeviceQuery) ([]models.Device, int, error) {
 	return list, total, nil
 }
 
-// queryDevicesFiltered applies the in-memory filters (transport, group) to the
-// SQL result, then pages the survivors.
-func (p *Platform) queryDevicesFiltered(f DeviceQuery, members map[int64]bool, q string, args []any) ([]models.Device, int, error) {
+// appendGroupFilter pushes device-group membership into SQL so large tag/product
+// groups stay index-backed and pageable instead of loading every member ID.
+func (p *Platform) appendGroupFilter(conds *[]string, args *[]any, accountID, groupID int64) error {
+	g, err := p.GetDeviceGroup(accountID, groupID)
+	if err != nil {
+		return err
+	}
+	switch g.ScopeType {
+	case "manual":
+		*conds = append(*conds, `EXISTS (SELECT 1 FROM device_group_members m WHERE m.group_id=? AND m.device_id=d.id)`)
+		*args = append(*args, g.ID)
+		return nil
+	case "product", "tag":
+		var filter struct {
+			ProductID int64  `json:"product_id"`
+			Tag       string `json:"tag"`
+		}
+		if err := json.Unmarshal([]byte(g.ScopeFilter), &filter); err != nil {
+			return err
+		}
+		if g.ScopeType == "product" {
+			if filter.ProductID <= 0 {
+				*conds = append(*conds, `0`)
+				return nil
+			}
+			*conds = append(*conds, `pr.id=?`)
+			*args = append(*args, filter.ProductID)
+			return nil
+		}
+		tag := strings.TrimSpace(filter.Tag)
+		if tag == "" {
+			*conds = append(*conds, `0`)
+			return nil
+		}
+		*conds = append(*conds, `EXISTS (SELECT 1 FROM device_tags t WHERE t.device_id=d.id AND t.account_id=? AND t.tag=?)`)
+		*args = append(*args, accountID, tag)
+		return nil
+	default:
+		return fmt.Errorf("unknown group scope type: %s", g.ScopeType)
+	}
+}
+
+// queryDevicesFiltered applies the in-memory transport filter to the SQL result,
+// then pages the survivors.
+func (p *Platform) queryDevicesFiltered(f DeviceQuery, q string, args []any) ([]models.Device, int, error) {
 	all, err := p.queryDeviceRows(q, args...)
 	if err != nil {
 		return nil, 0, err
@@ -156,9 +191,6 @@ func (p *Platform) queryDevicesFiltered(f DeviceQuery, members map[int64]bool, q
 	matched := make([]models.Device, 0, len(all))
 	for _, d := range all {
 		if f.Transport != "" && !hasTransport(d, f.Transport) {
-			continue
-		}
-		if members != nil && !members[d.ID] {
 			continue
 		}
 		matched = append(matched, d)

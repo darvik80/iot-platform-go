@@ -23,6 +23,10 @@ var (
 const monitorMaxWindow = 31 * 24 * 3600
 const monitorMaxPoints = 240
 
+// monitorMaxScopeDevices caps how many devices one widget source may expand into
+// (tag/product/group). Keeps dashboard queries from issuing unbounded telemetry scans.
+const monitorMaxScopeDevices = 32
+
 var monitorAggregates = map[string]string{"avg": "AVG", "min": "MIN", "max": "MAX", "sum": "SUM", "last": ""}
 var monitorTypes = map[string]struct{ scalar bool }{
 	"line": {}, "bar": {}, "stat": {scalar: true}, "gauge": {scalar: true}, "table": {},
@@ -116,6 +120,12 @@ func (p *Platform) validateMonitorWidget(accountID int64, w *models.MonitoringWi
 				}
 				s.DeviceID = s.Scope.DeviceID
 			} else {
+				if s.Scope.Type == models.ScopeTag && strings.TrimSpace(s.Scope.Tag) == "" {
+					return monitorInvalid("tag scope requires tag")
+				}
+				if _, err := p.ResolveScopeCapped(accountID, *s.Scope, monitorMaxScopeDevices); err != nil {
+					return monitorInvalid(err.Error())
+				}
 				s.DeviceID = 0
 			}
 		} else {
@@ -308,51 +318,79 @@ func (p *Platform) QueryMonitoring(accountID int64, in models.MonitoringQuery) (
 		bucket = in.To - in.From + 1
 	}
 	for _, s := range in.Widget.Sources {
-		series := models.MonitoringSeries{DeviceID: s.DeviceID, Key: s.Key, Label: s.Label, Color: s.Color, Points: []models.MonitoringPoint{}}
-		if series.Label == "" {
-			series.Label = s.Key
-		}
-		var rows *sql.Rows
-		var err error
-		if in.Widget.Aggregation == "last" {
-			rows, err = p.DB.Query(`SELECT ts,value_num,value_bool,value_text FROM (SELECT ts,value_num,value_bool,value_text,ROW_NUMBER() OVER (PARTITION BY CAST((ts-?)/? AS BIGINT) ORDER BY ts DESC,id DESC) AS rn FROM telemetry_samples WHERE account_id=? AND device_pk=? AND key=? AND ts>=? AND ts<=?) samples WHERE rn=1 ORDER BY ts LIMIT 240`, in.From, bucket, accountID, s.DeviceID, s.Key, in.From, in.To)
-		} else {
-			aggregate := monitorAggregates[in.Widget.Aggregation]
-			rows, err = p.DB.Query(`SELECT MAX(ts),`+aggregate+`(value_num),NULL,NULL FROM telemetry_samples WHERE account_id=? AND device_pk=? AND key=? AND ts>=? AND ts<=? AND value_num IS NOT NULL GROUP BY CAST((ts-?)/? AS BIGINT) ORDER BY MAX(ts) LIMIT 240`, accountID, s.DeviceID, s.Key, in.From, in.To, in.From, bucket)
-		}
-		if err != nil {
-			return nil, err
-		}
-		for rows.Next() {
-			var ts int64
-			var number sql.NullFloat64
-			var boolean sql.NullInt64
-			var text sql.NullString
-			if err := rows.Scan(&ts, &number, &boolean, &text); err != nil {
-				rows.Close()
+		deviceIDs := []int64{s.DeviceID}
+		if s.Scope != nil && s.Scope.Type != "" && s.Scope.Type != models.ScopeDevice {
+			ids, err := p.ResolveScopeCapped(accountID, *s.Scope, monitorMaxScopeDevices)
+			if err != nil {
 				return nil, err
 			}
-			var value any
-			switch {
-			case number.Valid:
-				if math.IsNaN(number.Float64) || math.IsInf(number.Float64, 0) {
-					rows.Close()
-					return nil, monitorInvalid("metric aggregate is outside the finite numeric range")
-				}
-				value = number.Float64
-			case boolean.Valid:
-				value = boolean.Int64 != 0
-			case text.Valid:
-				value = text.String
+			deviceIDs = ids
+		} else if s.DeviceID <= 0 {
+			continue
+		}
+		for _, deviceID := range deviceIDs {
+			series := models.MonitoringSeries{DeviceID: deviceID, Key: s.Key, Label: s.Label, Color: s.Color, Points: []models.MonitoringPoint{}}
+			if series.Label == "" {
+				series.Label = s.Key
 			}
-			series.Points = append(series.Points, models.MonitoringPoint{TS: ts, Value: value})
+			if len(deviceIDs) > 1 {
+				if name := p.monitorDeviceLabel(deviceID); name != "" {
+					series.Label = name + ": " + s.Key
+				}
+			}
+			var rows *sql.Rows
+			var err error
+			if in.Widget.Aggregation == "last" {
+				rows, err = p.DB.Query(`SELECT ts,value_num,value_bool,value_text FROM (SELECT ts,value_num,value_bool,value_text,ROW_NUMBER() OVER (PARTITION BY CAST((ts-?)/? AS BIGINT) ORDER BY ts DESC,id DESC) AS rn FROM telemetry_samples WHERE account_id=? AND device_pk=? AND key=? AND ts>=? AND ts<=?) samples WHERE rn=1 ORDER BY ts LIMIT 240`, in.From, bucket, accountID, deviceID, s.Key, in.From, in.To)
+			} else {
+				aggregate := monitorAggregates[in.Widget.Aggregation]
+				rows, err = p.DB.Query(`SELECT MAX(ts),`+aggregate+`(value_num),NULL,NULL FROM telemetry_samples WHERE account_id=? AND device_pk=? AND key=? AND ts>=? AND ts<=? AND value_num IS NOT NULL GROUP BY CAST((ts-?)/? AS BIGINT) ORDER BY MAX(ts) LIMIT 240`, accountID, deviceID, s.Key, in.From, in.To, in.From, bucket)
+			}
+			if err != nil {
+				return nil, err
+			}
+			for rows.Next() {
+				var ts int64
+				var number sql.NullFloat64
+				var boolean sql.NullInt64
+				var text sql.NullString
+				if err := rows.Scan(&ts, &number, &boolean, &text); err != nil {
+					rows.Close()
+					return nil, err
+				}
+				var value any
+				switch {
+				case number.Valid:
+					if math.IsNaN(number.Float64) || math.IsInf(number.Float64, 0) {
+						rows.Close()
+						return nil, monitorInvalid("metric aggregate is outside the finite numeric range")
+					}
+					value = number.Float64
+				case boolean.Valid:
+					value = boolean.Int64 != 0
+				case text.Valid:
+					value = text.String
+				}
+				series.Points = append(series.Points, models.MonitoringPoint{TS: ts, Value: value})
+			}
+			err = rows.Err()
+			rows.Close()
+			if err != nil {
+				return nil, err
+			}
+			out.Series = append(out.Series, series)
 		}
-		err = rows.Err()
-		rows.Close()
-		if err != nil {
-			return nil, err
-		}
-		out.Series = append(out.Series, series)
 	}
 	return out, nil
+}
+
+func (p *Platform) monitorDeviceLabel(id int64) string {
+	var name, slug string
+	if err := p.DB.QueryRow(`SELECT name, device_id FROM devices WHERE id=?`, id).Scan(&name, &slug); err != nil {
+		return ""
+	}
+	if strings.TrimSpace(name) != "" {
+		return name
+	}
+	return slug
 }
