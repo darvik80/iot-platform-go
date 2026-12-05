@@ -169,7 +169,7 @@ The stock Node-RED nodes stay in the palette. A function node can read `global.g
 
 The package installs the nodes at `/opt/iot-platform/etc/automation/nodes` and copies the flow to `/opt/iot-platform/lib/automation/flows.json` once. A later upgrade leaves that flow in place.
 
-The editor is the dashboard page **Automation**. The package runs Node-RED on `127.0.0.1:1880`, and the platform unit sets `NODERED_UPSTREAM=http://127.0.0.1:1880`. The platform proxies that address onto the same origin, under `/automation/ui`, and the shell shows the editor full-bleed. The browser does not open port 1880. A signed cookie from the logged-in session authorizes the proxy. `editor.css` restyles the editor to the Cogitor surfaces and hides the Node-RED title.
+The editor is the dashboard page **Automation**. The package runs Node-RED on `127.0.0.1:1880`, and the platform unit sets `NODERED_UPSTREAM=http://127.0.0.1:1880`. The platform proxies that address onto the same origin, under `/automation/ui`, and the shell shows the editor full-bleed. The browser does not open port 1880. A signed cookie from the logged-in session authorizes the proxy. `editor.css` restyles the editor to the Cogitor surfaces and hides the Node-RED title. Nginx in front of the platform must forward `Upgrade` / `Connection` on `/` (or at least on `/automation/ui`) — otherwise the editor shows **Lost connection to server, reconnecting…**. The sample site in [12-deploy-vds.md](12-deploy-vds.md) does that.
 
 ## Package
 

@@ -33,5 +33,7 @@ module.exports = {
       title: " ",
       url: null,
     },
+    // Cogitor opens the editor inside its own shell; skip the Node-RED 4 tour.
+    tours: false,
   },
 };

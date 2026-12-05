@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { applyDashboardSearch, createWidget, duplicateWidget, loadDashboardView, MAX_WIDGETS, moveWidget, newWidgetID, parseDashboardSearch, reorderWidgets, saveDashboardView, type AlertRule, type DashboardViewState, type MonitoringDashboard, type Widget } from '../../api/monitoring';
+import { applyDashboardSearch, createWidget, duplicateWidget, loadDashboardView, MAX_WIDGETS, moveWidget, newWidgetID, parseDashboardSearch, reorderWidgets, saveDashboardView, spreadWidgetColors, type AlertRule, type DashboardViewState, type MonitoringDashboard, type Widget } from '../../api/monitoring';
 import { useT } from '../../i18n/I18nContext';
 import type { Device } from '../../types';
 import { isCancelled, type MonitoringRequest, useMonitoringResource } from './hooks';
@@ -82,6 +82,7 @@ function DashboardDetail({ id, request, devices, devicesReady, writable, refresh
   const [renaming, setRenaming] = useState<MonitoringDashboard | null>(null);
   const dashboard = resource.data;
   const sections = widgetSections(dashboard?.widgets || []);
+  const painted = new Map(spreadWidgetColors(dashboard?.widgets || []).map(item => [item.id, item]));
   const absolute = view.from > 0 && view.to > view.from ? { from: view.from, to: view.to } : undefined;
   const update = async (next: MonitoringDashboard) => {
     if (!writable || busy) return;
@@ -134,7 +135,7 @@ function DashboardDetail({ id, request, devices, devicesReady, writable, refresh
                   <button className="btn btn-sm btn-outline-danger" disabled={busy} aria-label={`${t('common.delete')}: ${widget.title}`} onClick={() => { if (window.confirm(t('monitoring.deleteWidgetConfirm', { name: widget.title }))) action({ ...dashboard, widgets: dashboard.widgets.filter(w => w.id !== widget.id) }); }}>{t('common.delete')}</button>
                 </div>}
               </div>
-              <WidgetQuery key={JSON.stringify(widget)} widget={widget} request={request} refresh={refresh} deviceIds={view.deviceIds} windowSeconds={view.windowSeconds} absolute={absolute} rules={rules.data || []} />
+              <WidgetQuery key={JSON.stringify(painted.get(widget.id) ?? widget)} widget={painted.get(widget.id) ?? widget} request={request} refresh={refresh} deviceIds={view.deviceIds} windowSeconds={view.windowSeconds} absolute={absolute} rules={rules.data || []} />
             </section>
           </div>)}</div>}
         </div>;
@@ -142,7 +143,7 @@ function DashboardDetail({ id, request, devices, devicesReady, writable, refresh
     </>}
     {renaming && writable && <NameEditor initial={renaming.name} title={t('monitoring.rename')} onClose={() => setRenaming(null)} onSave={name => update({ ...renaming, name })} />}
     {addingBasic && writable && <BasicMetricsModal devices={devices} remainingSlots={MAX_WIDGETS - addingBasic.widgets.length} request={request} onClose={() => setAddingBasic(null)} onSave={widgets => update({ ...addingBasic, widgets: [...addingBasic.widgets, ...widgets] })} />}
-    {editing && writable && <WidgetWizard initial={editing.widget} devices={devices} request={request} onClose={() => setEditing(null)} onSave={widget => {
+    {editing && writable && <WidgetWizard initial={editing.widget} colorOffset={editing.dashboard.widgets.some(item => item.id === editing.widget.id) ? 0 : editing.dashboard.widgets.reduce((count, item) => count + item.sources.length, 0)} devices={devices} request={request} onClose={() => setEditing(null)} onSave={widget => {
       const base = editing.dashboard;
       const exists = base.widgets.some(w => w.id === widget.id);
       return update({ ...base, widgets: exists ? base.widgets.map(w => w.id === widget.id ? widget : w) : [...base.widgets, widget] });

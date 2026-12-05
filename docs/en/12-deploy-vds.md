@@ -138,6 +138,11 @@ There is no admin in env (`ADMIN_*` variables are ignored). On the first start t
 
 ```nginx
 # /etc/nginx/sites-available/iot-platform
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
 server {
     listen 443 ssl http2;
     server_name iot.cogitor.dev;
@@ -145,22 +150,16 @@ server {
     ssl_certificate     /etc/letsencrypt/live/iot.cogitor.dev/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/iot.cogitor.dev/privkey.pem;
 
-    # Dashboard + API
+    # Dashboard + API + Node-RED editor (/automation/ui/comms is a WebSocket)
     location / {
         proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
-    }
-
-    # WebSocket (dashboard real-time)
-    location /api/v1/ws {
-        proxy_pass http://127.0.0.1:8080;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";
-        proxy_set_header Host $host;
         proxy_read_timeout 86400;
     }
 
@@ -169,7 +168,7 @@ server {
         proxy_pass http://127.0.0.1:8083;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";
+        proxy_set_header Connection $connection_upgrade;
         proxy_set_header Host $host;
         proxy_read_timeout 86400;
     }

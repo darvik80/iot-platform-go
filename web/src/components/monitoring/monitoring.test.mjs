@@ -6,12 +6,44 @@ import {
   AGGREGATIONS, CHANNEL_KINDS, MAX_SOURCES, MAX_WIDGETS, RULE_KINDS, WINDOWS, WIDGET_TYPES,
   acceptsMetric, accountRequest, channelPayload, chartDomain, createWidget, formatValue,
   applyDashboardSearch, duplicateWidget, gaugePercent, hiddenByDeviceFilter, latestPoint, lineSegments, monitoringPermissions, monitoringQueryBody, moveWidget, newWidgetID, numeric, parseDashboardSearch, reorderWidgets, thresholdColor,
-  sourceId, validateChannel, validateRule, validateSources, validateWidget,
+  seriesDisplayColors, sourceId, spreadWidgetColors, validateChannel, validateRule, validateSources, validateWidget,
 } from '../../api/monitoring.ts';
 import { en } from '../../i18n/en.ts';
 import { ru } from '../../i18n/ru.ts';
 
 const source = (device_id = 1, key = 'temperature') => ({ device_id, key, label: `Device ${device_id}`, color: '#3d9cf0' });
+
+test('ESP series keep the metric color when the query paints the whole device one color', () => {
+  const board = widget({
+    sources: [
+      { ...source(0, 'cpuUsagePercent'), color: '#2563eb' },
+      { ...source(0, 'freeDram'), color: '#ea0628' },
+      { ...source(0, 'wifiRssi'), color: '#14b8a6' },
+    ],
+  });
+  const colors = seriesDisplayColors(board, [
+    { key: 'cpuUsagePercent', color: '#b69cff' },
+    { key: 'freeDram', color: '#b69cff' },
+    { key: 'wifiRssi', color: '#b69cff' },
+  ]);
+  assert.deepEqual(colors, ['#2563eb', '#ea0628', '#14b8a6']);
+  const fleet = seriesDisplayColors(widget({ sources: [source(0, 'cpuUsagePercent')] }), [
+    { key: 'cpuUsagePercent', color: '#b69cff' },
+    { key: 'cpuUsagePercent', color: '#b69cff' },
+  ]);
+  assert.equal(fleet[0], '#3d9cf0');
+  assert.notEqual(fleet[0], fleet[1]);
+});
+
+test('ESP widgets that share the default color are painted apart', () => {
+  const widgets = ['cpuUsagePercent', 'freeHeap', 'wifiRssi'].map((key, index) => widget({ id: `esp-${index}`, title: key, sources: [source(1, key)] }));
+  const painted = spreadWidgetColors(widgets);
+  const colors = painted.map(item => item.sources[0].color);
+  assert.equal(new Set(colors).size, 3);
+  assert.equal(colors[0], '#3d9cf0');
+  assert.equal(widgets[1].sources[0].color, '#3d9cf0');
+  assert.equal(painted[1].sources[0].key, 'freeHeap');
+});
 const widget = (patch = {}) => ({ ...createWidget('widget-1'), title: 'Temperature', sources: [source()], ...patch });
 const kinds = { [sourceId(source())]: 'number' };
 const rule = (patch = {}) => ({ name: 'High temperature', device_id: 1, metric: 'temperature', kind: 'threshold', operator: 'gt', threshold: 80, recovery: 75, for_seconds: 30, missing_seconds: 300, cooldown_seconds: 60, enabled: true, channel_ids: [], ...patch });

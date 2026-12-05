@@ -72,6 +72,7 @@ install -m 0644 "${PROJECT_ROOT}/deploy/nodered/settings.js" "${PKG}/opt/iot-pla
 install -m 0644 "${PROJECT_ROOT}/deploy/nodered/editor.css" "${PKG}/opt/iot-platform/etc/automation/editor.css"
 install -m 0644 "${PROJECT_ROOT}/deploy/nodered/flows.json" "${PKG}/opt/iot-platform/etc/automation/flows.json"
 install -m 0644 "${PROJECT_ROOT}/deploy/nodered/package.json" "${PKG}/opt/iot-platform/automation/package.json"
+install -m 0644 "${PROJECT_ROOT}/deploy/nodered/nodes/package.json" "${PKG}/opt/iot-platform/etc/automation/nodes/package.json"
 install -m 0644 "${PROJECT_ROOT}/deploy/nodered/nodes/cogitor.js" "${PKG}/opt/iot-platform/etc/automation/nodes/cogitor.js"
 install -m 0644 "${PROJECT_ROOT}/deploy/nodered/nodes/cogitor.html" "${PKG}/opt/iot-platform/etc/automation/nodes/cogitor.html"
 install -m 0644 "${PROJECT_ROOT}/deploy/nodered/nodes/topics.js" "${PKG}/opt/iot-platform/etc/automation/nodes/topics.js"

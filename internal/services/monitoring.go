@@ -420,9 +420,6 @@ func (p *Platform) QueryMonitoring(accountID int64, in models.MonitoringQuery) (
 				series.Label = s.Key
 			}
 			if len(deviceIDs) > 1 || s.Repeat == "device" {
-				if len(deviceIDs) > 1 {
-					series.Color = monitorDeviceColor(deviceID)
-				}
 				if name := names[deviceID]; name != "" {
 					series.Label = name + ": " + series.Label
 				}
@@ -473,14 +470,51 @@ func (p *Platform) QueryMonitoring(accountID int64, in models.MonitoringQuery) (
 			out.Series = append(out.Series, series)
 		}
 	}
+	spreadMonitorColors(out)
 	return out, nil
 }
 
-func monitorDeviceColor(deviceID int64) string {
-	if deviceID < 0 {
-		deviceID = -deviceID
+// Keep each metric's own color. A tag scope used to repaint every series of one
+// device with a single palette slot, so CPU, DRAM and RSSI on an ESP board
+// came back as one color. Only a repeated color inside this response (several
+// devices of one metric) steps along the palette.
+func spreadMonitorColors(out *models.MonitoringData) {
+	if out == nil {
+		return
 	}
-	return monitorPalette[int(deviceID%int64(len(monitorPalette)))]
+	used := map[string]int{}
+	for i := range out.Series {
+		color := strings.ToLower(strings.TrimSpace(out.Series[i].Color))
+		n := used[color]
+		used[color] = n + 1
+		if n == 0 {
+			continue
+		}
+		base := 0
+		known := false
+		for idx, item := range monitorPalette {
+			if strings.EqualFold(item, color) {
+				base = idx
+				known = true
+				break
+			}
+		}
+		if !known {
+			base = monitorColorHash(color)
+		}
+		out.Series[i].Color = monitorPalette[(base+n)%len(monitorPalette)]
+	}
+}
+
+func monitorColorHash(color string) int {
+	h := 0
+	for _, r := range color {
+		h = h*31 + int(r)
+	}
+	if h < 0 {
+		h = -h
+	}
+	return h % len(monitorPalette)
 }
 
 func normalizeMonitorFilter(ids []int64) ([]int64, error) {

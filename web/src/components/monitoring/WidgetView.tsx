@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { chartDomain, formatValue, gaugePercent, hiddenByDeviceFilter, latestPoint, lineSegments, monitoringQueryBody, numeric, sourceId, thresholdColor, WIDGET_TYPES, type AlertRule, type Point, type QueryResult, type Widget } from '../../api/monitoring';
+import { chartDomain, formatValue, gaugePercent, hiddenByDeviceFilter, latestPoint, lineSegments, monitoringQueryBody, numeric, seriesDisplayColors, sourceId, thresholdColor, WIDGET_TYPES, type AlertRule, type Point, type QueryResult, type Widget } from '../../api/monitoring';
 import { useLang, useT } from '../../i18n/I18nContext';
 import { type MonitoringRequest, useMonitoringResource } from './hooks';
 import { ResourceState } from './Shared';
@@ -18,7 +18,9 @@ export function WidgetView({ widget, result, rules = [] }: { widget: Widget; res
   const t = useT();
   const { lang } = useLang();
   const type = WIDGET_TYPES[widget.type];
-  const data: QueryResult = { ...result, series: (result.series || []).map(series => ({ ...series, label: series.label || series.key, color: series.color || '#3d9cf0', points: series.points || [] })) };
+  const rows = result.series || [];
+  const colors = seriesDisplayColors(widget, rows);
+  const data: QueryResult = { ...result, series: rows.map((series, index) => ({ ...series, label: series.label || series.key, color: colors[index] || series.color || '#3d9cf0', points: series.points || [] })) };
   const guides = widgetGuides(widget, rules);
   const value = (v: Point['value'] | undefined) => formatValue(v, lang, t('common.noData'), t('common.yes'), t('common.no'), { unit: widget.unit, decimals: widget.decimals });
   const time = (ts: number) => new Date(ts).toLocaleString(lang);

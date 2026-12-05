@@ -54,7 +54,18 @@ func (s *Server) Router() http.Handler {
 	r.Use(middleware.RequestID, middleware.RealIP, middleware.RequestLogger(accessLogFormatter{log: accessLog}), metrics.Middleware, middleware.Recoverer)
 	r.Use(requestIDLogContext)
 	r.Use(securityHeaders)
-	r.Use(middleware.Compress(5, "text/html", "application/json", "text/plain", "text/css", "application/javascript"))
+	// Compress wraps ResponseWriter; keep WebSocket upgrades (dashboard and the
+	// Node-RED editor /comms channel) on the raw writer so Hijack still works.
+	r.Use(func(next http.Handler) http.Handler {
+		compressed := middleware.Compress(5, "text/html", "application/json", "text/plain", "text/css", "application/javascript")(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+				next.ServeHTTP(w, r)
+				return
+			}
+			compressed.ServeHTTP(w, r)
+		})
+	})
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins: s.corsOrigins(),
 		AllowedMethods: []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
@@ -1199,7 +1210,7 @@ func (s *Server) automation(w http.ResponseWriter, r *http.Request) {
 			Path:     "/automation/",
 			HttpOnly: true,
 			SameSite: http.SameSiteLaxMode,
-			Secure:   r.TLS != nil,
+			Secure:   editorCookieSecure(r),
 			MaxAge:   8 * 3600,
 		})
 	}

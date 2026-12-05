@@ -9,7 +9,7 @@ export const WIDGET_TYPES = {
 export type WidgetType = keyof typeof WIDGET_TYPES;
 export const AGGREGATIONS = ['avg', 'min', 'max', 'sum', 'last'] as const;
 export const WINDOWS = [300, 900, 3600, 21600, 86400, 604800] as const;
-export const COLORS = ['#3d9cf0', '#3ecf8e', '#e6a23c', '#f07178', '#b69cff', '#46c9d4', '#ed91c1', '#b9c96c'];
+export const COLORS = ['#3d9cf0', '#3ecf8e', '#e6a23c', '#f07178', '#b69cff', '#46c9d4', '#ed91c1', '#b9c96c', '#ff8a5b', '#7aa2ff', '#5dcaa5', '#e36bb0', '#d2b15a', '#8fd0ff', '#c084fc', '#f0a3a3'];
 export const MAX_SOURCES = 8;
 export const MAX_WIDGETS = 24;
 export const MAX_FILTER_DEVICES = 32;
@@ -187,12 +187,12 @@ export interface BasicMetricPreset {
 }
 
 export const BASIC_METRIC_PRESETS: readonly BasicMetricPreset[] = [
-  { id: 'cpu', labelKey: 'monitoring.basic.cpu', defaultKey: 'cpu', aliases: ['cpu', 'cpu_usage', 'cpu_percent', 'cpu_pct', 'cpu_load', 'load1', 'load_1m', 'system.cpu'], type: 'gauge', aggregation: 'last', min: 0, max: 100, color: '#3d9cf0' },
+  { id: 'cpu', labelKey: 'monitoring.basic.cpu', defaultKey: 'cpu', aliases: ['cpu', 'cpu_usage', 'cpu_percent', 'cpu_pct', 'cpu_load', 'load1', 'load_1m', 'system.cpu', 'cpuusagepercent'], type: 'gauge', aggregation: 'last', min: 0, max: 100, color: '#3d9cf0' },
   { id: 'memory', labelKey: 'monitoring.basic.memory', defaultKey: 'memory', aliases: ['memory', 'mem', 'mem_usage', 'mem_percent', 'memory_percent', 'memory_usage', 'ram', 'ram_usage', 'ram_percent', 'heap_used_pct'], type: 'gauge', aggregation: 'last', min: 0, max: 100, color: '#3ecf8e' },
   { id: 'disk', labelKey: 'monitoring.basic.disk', defaultKey: 'disk', aliases: ['disk', 'disk_usage', 'disk_percent', 'storage', 'storage_percent', 'fs_usage'], type: 'gauge', aggregation: 'last', min: 0, max: 100, color: '#e6a23c' },
   { id: 'temperature', labelKey: 'monitoring.basic.temperature', defaultKey: 'temperature', aliases: ['temp', 'temperature', 'cpu_temp', 'soc_temp', 'board_temp', 'temp_c'], type: 'line', aggregation: 'avg', min: 0, max: 100, color: '#f07178' },
-  { id: 'uptime', labelKey: 'monitoring.basic.uptime', defaultKey: 'uptime', aliases: ['uptime', 'uptime_s', 'uptime_sec', 'uptime_ms'], type: 'stat', aggregation: 'last', min: 0, max: 100, color: '#b69cff' },
-  { id: 'network', labelKey: 'monitoring.basic.network', defaultKey: 'rssi', aliases: ['rssi', 'wifi_rssi', 'signal', 'net_rx', 'net_tx', 'rx_bytes', 'tx_bytes'], type: 'line', aggregation: 'avg', min: 0, max: 100, color: '#46c9d4' },
+  { id: 'uptime', labelKey: 'monitoring.basic.uptime', defaultKey: 'uptime', aliases: ['uptime', 'uptime_s', 'uptime_sec', 'uptime_ms', 'uptimeseconds'], type: 'stat', aggregation: 'last', min: 0, max: 100, color: '#b69cff' },
+  { id: 'network', labelKey: 'monitoring.basic.network', defaultKey: 'rssi', aliases: ['rssi', 'wifi_rssi', 'signal', 'net_rx', 'net_tx', 'rx_bytes', 'tx_bytes', 'wifirssi'], type: 'line', aggregation: 'avg', min: 0, max: 100, color: '#46c9d4' },
 ];
 
 export function matchBasicMetric(preset: BasicMetricPreset, metrics: Metric[]): Metric | undefined {
@@ -206,6 +206,43 @@ export function matchBasicMetric(preset: BasicMetricPreset, metrics: Metric[]): 
 
 export function createWidget(id: string): Widget {
   return { id, title: '', type: 'line', sources: [], window_seconds: 3600, aggregation: 'avg', width: 6, min: 0, max: 100 };
+}
+
+// The line color is the color stored on the metric. Several devices of that
+// metric step along the palette. The query used to replace every series of one
+// device with one shared color, which painted a whole ESP board the same.
+export function seriesDisplayColors(widget: Widget, series: { key: string; color: string }[]): string[] {
+  const seen = new Map<string, number>();
+  return series.map(item => {
+    const source = widget.sources.find(entry => entry.key === item.key);
+    const base = source?.color || item.color || COLORS[0];
+    const n = seen.get(item.key) || 0;
+    seen.set(item.key, n + 1);
+    if (n === 0) return base;
+    const start = COLORS.findIndex(entry => entry.toLowerCase() === base.toLowerCase());
+    const slot = start >= 0 ? start : Math.abs(base.split('').reduce((h, ch) => h * 31 + ch.charCodeAt(0), 0)) % COLORS.length;
+    return COLORS[(slot + n) % COLORS.length];
+  });
+}
+
+// First series keeps its color. Later series that repeat a color already used on
+// the dashboard take the next free palette entry, so a board of single-metric
+// charts is not one blue line after another. The input is not mutated.
+export function spreadWidgetColors(widgets: Widget[]): Widget[] {
+  const used = new Set<string>();
+  return widgets.map(widget => ({
+    ...widget,
+    sources: widget.sources.map(source => {
+      const color = source.color.toLowerCase();
+      if (!used.has(color)) {
+        used.add(color);
+        return source;
+      }
+      const next = COLORS.find(item => !used.has(item.toLowerCase())) || COLORS[used.size % COLORS.length];
+      used.add(next.toLowerCase());
+      return { ...source, color: next };
+    }),
+  }));
 }
 export function acceptsMetric(type: WidgetType, aggregation: Widget['aggregation'], kind: Metric['kind']) {
   return kind === 'number' || (!WIDGET_TYPES[type].numericOnly && aggregation === 'last');

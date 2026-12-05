@@ -3,11 +3,20 @@
 const { eventTopic, commandTopic, topicMatches } = require('./topics');
 
 function loadMqtt() {
-  try {
-    return require('mqtt');
-  } catch {
-    return require('/usr/src/node-red/node_modules/mqtt');
+  const paths = [
+    'mqtt',
+    '/opt/iot-platform/automation/node_modules/mqtt',
+    '/usr/src/node-red/node_modules/mqtt',
+  ];
+  let last;
+  for (const id of paths) {
+    try {
+      return require(id);
+    } catch (err) {
+      last = err;
+    }
   }
+  throw last || new Error('mqtt module not found');
 }
 
 module.exports = function (RED) {

@@ -8,7 +8,7 @@ import { WidgetView } from './WidgetView';
 
 type BindMode = 'devices' | 'dashboard';
 
-export function WidgetWizard({ initial, devices, request, onSave, onClose }: { initial: Widget; devices: Device[]; request: MonitoringRequest; onSave: (widget: Widget) => Promise<void>; onClose: () => void }) {
+export function WidgetWizard({ initial, devices, request, onSave, onClose, colorOffset = 0 }: { initial: Widget; devices: Device[]; request: MonitoringRequest; onSave: (widget: Widget) => Promise<void>; onClose: () => void; colorOffset?: number }) {
   const t = useT();
   const { lang } = useLang();
   const [widget, setWidget] = useState<Widget>(() => ({ ...initial, sources: initial.sources.map(s => ({ ...s })) }));
@@ -70,7 +70,7 @@ export function WidgetWizard({ initial, devices, request, onSave, onClose }: { i
       const exists = widget.sources.some(source => source.repeat === 'device' && source.key === row.key);
       change({ sources: exists
         ? widget.sources.filter(source => !(source.repeat === 'device' && source.key === row.key))
-        : widget.sources.length >= MAX_SOURCES ? widget.sources : [...widget.sources, { device_id: 0, key: row.key, label: row.key, color: COLORS[widget.sources.length % COLORS.length], repeat: 'device' }] });
+        : widget.sources.length >= MAX_SOURCES ? widget.sources : [...widget.sources, { device_id: 0, key: row.key, label: row.key, color: COLORS[(colorOffset + widget.sources.length) % COLORS.length], repeat: 'device' }] });
       return;
     }
     const has = (id: number) => widget.sources.some(source => source.repeat !== 'device' && source.device_id === id && source.key === row.key);
@@ -82,7 +82,7 @@ export function WidgetWizard({ initial, devices, request, onSave, onClose }: { i
     for (const id of row.deviceIds) {
       if (has(id) || next.some(source => source.repeat !== 'device' && source.device_id === id && source.key === row.key)) continue;
       if (next.length >= MAX_SOURCES) break;
-      next.push({ device_id: id, key: row.key, label: picked.length > 1 ? `${deviceName(id)}: ${row.key}` : row.key, color: COLORS[next.length % COLORS.length] });
+      next.push({ device_id: id, key: row.key, label: picked.length > 1 ? `${deviceName(id)}: ${row.key}` : row.key, color: COLORS[(colorOffset + next.length) % COLORS.length] });
     }
     change({ sources: next });
   };

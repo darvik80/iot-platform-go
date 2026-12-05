@@ -628,3 +628,15 @@ func TestMonitoringDashboardDeviceFilter(t *testing.T) {
 		t.Fatalf("window override: %v", err)
 	}
 }
+
+func TestSpreadMonitorColors(t *testing.T) {
+	out := &models.MonitoringData{Series: []models.MonitoringSeries{
+		{Key: "cpuUsagePercent", Color: "#3d9cf0"},
+		{Key: "freeHeap", Color: "#3d9cf0"},
+		{Key: "wifiRssi", Color: "#46c9d4"},
+	}}
+	spreadMonitorColors(out)
+	if out.Series[0].Color != "#3d9cf0" || out.Series[1].Color == "#3d9cf0" || out.Series[2].Color != "#46c9d4" {
+		t.Fatalf("colors: %+v", out.Series)
+	}
+}

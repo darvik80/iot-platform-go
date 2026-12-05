@@ -52,15 +52,29 @@ func editorProxy(upstream, secret string) http.Handler {
 			http.Error(w, "editor unavailable", http.StatusBadGateway)
 		})
 	}
-	proxy := httputil.NewSingleHostReverseProxy(target)
-	proxy.FlushInterval = -1
-	proxy.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, _ error) {
-		http.Error(w, "editor unavailable", http.StatusBadGateway)
-	}
-	proxy.ModifyResponse = func(resp *http.Response) error {
-		resp.Header.Set("X-Frame-Options", "SAMEORIGIN")
-		resp.Header.Add("Content-Security-Policy", "frame-ancestors 'self'")
-		return nil
+	proxy := &httputil.ReverseProxy{
+		Rewrite: func(pr *httputil.ProxyRequest) {
+			pr.SetURL(target)
+			pr.SetXForwarded()
+			// Node-RED's editor opens a WebSocket to /automation/ui/comms. Keep
+			// the browser Host so the runtime accepts the upgrade.
+			pr.Out.Host = pr.In.Host
+			if pr.Out.Host == "" {
+				pr.Out.Host = target.Host
+			}
+		},
+		FlushInterval: -1,
+		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {
+			http.Error(w, "editor unavailable", http.StatusBadGateway)
+		},
+		ModifyResponse: func(resp *http.Response) error {
+			if resp.StatusCode == http.StatusSwitchingProtocols {
+				return nil
+			}
+			resp.Header.Set("X-Frame-Options", "SAMEORIGIN")
+			resp.Header.Add("Content-Security-Policy", "frame-ancestors 'self'")
+			return nil
+		},
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		cookie, err := r.Cookie(editorCookieName)
@@ -84,4 +98,11 @@ func editorReady(upstream string) bool {
 	}
 	defer resp.Body.Close()
 	return resp.StatusCode < 500
+}
+
+func editorCookieSecure(r *http.Request) bool {
+	if r.TLS != nil {
+		return true
+	}
+	return strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
 }
