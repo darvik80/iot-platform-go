@@ -57,7 +57,6 @@ const NAV_GROUPS: NavGroup[] = [
     icon: <MonitoringIcon />,
     items: [
       { to: '/monitoring', label: 'nav.monitoring' },
-      { to: '/automation', label: 'nav.automation' },
       { to: '/transport', label: 'nav.transport' },
       { to: '/events', label: 'nav.events' },
     ],

@@ -1,6 +1,5 @@
 export const en: Record<string, string> = {
   'nav.monitoring': 'Monitoring',
-  'nav.automation': 'Automation',
   'monitoring.dashboards': 'Dashboards',
   'monitoring.alerts': 'Alerts',
   'monitoring.channels': 'Channels',
@@ -235,9 +234,6 @@ export const en: Record<string, string> = {
   'nav.group.administration': 'Administration',
   'nav.auditLog': 'Audit Log',
   'nav.deviceGroups': 'Device Groups',
-  'automation.title': 'Automation',
-  'automation.unavailable': 'Automation is not enabled on this server.',
-  'automation.starting': 'Automation is starting.',
 
   // ── Common ──────────────────────────────────────────────────────────
   'common.loading': 'Loading…',

@@ -269,9 +269,6 @@ func startPlatform(cfg config.Config, ls *logs.Set, database *db.DB, plat *servi
 		plat.MonitoringLoop(ctx)
 	}()
 	plat.StartPlugins(ctx)
-	if err := plat.EnsureAutomationBus(cfg.Automation.EnvFile, cfg.MQTT.Addr); err != nil {
-		log.Error("automation credentials", "err", err)
-	}
 
 	var spa fs.FS
 	if embedded, err := webui.FS(); err == nil {

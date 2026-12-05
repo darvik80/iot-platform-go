@@ -103,14 +103,6 @@ type OTAConfig struct {
 	Dir string
 }
 
-// AutomationConfig is the Node-RED process the platform proxies into the shell.
-// Empty Upstream hides the editor. The browser never talks to this address.
-// EnvFile is where a packaged install writes the bus credentials the editor reads.
-type AutomationConfig struct {
-	Upstream string
-	EnvFile  string
-}
-
 type PlatformConfig struct {
 	Name                   string
 	PublicBaseURL          string
@@ -123,26 +115,25 @@ type PlatformConfig struct {
 // ── Top-level Config ─────────────────────────────────────────────────
 
 type Config struct {
-	Database   DatabaseConfig
-	HTTP       HTTPConfig
-	Metrics    MetricsConfig
-	MQTT       MQTTConfig
-	CoAP       CoAPConfig
-	Auth       AuthConfig
-	Email      EmailConfig
-	Register   RegisterConfig
-	Google     GoogleConfig
-	Rules      RulesBusConfig
-	OTA        OTAConfig
-	Automation AutomationConfig
-	Platform   PlatformConfig
-	Timezone   string
-	LogLevel   string
-	LogFormat  string // text | json
-	LogDir     string // per-component log files: <LogDir>/{platform,web,mqtt}/; empty = stdout only
-	DataDir    string
-	Admin      AdminConfig
-	Bootstrap  BootstrapConfig
+	Database  DatabaseConfig
+	HTTP      HTTPConfig
+	Metrics   MetricsConfig
+	MQTT      MQTTConfig
+	CoAP      CoAPConfig
+	Auth      AuthConfig
+	Email     EmailConfig
+	Register  RegisterConfig
+	Google    GoogleConfig
+	Rules     RulesBusConfig
+	OTA       OTAConfig
+	Platform  PlatformConfig
+	Timezone  string
+	LogLevel  string
+	LogFormat string // text | json
+	LogDir    string // per-component log files: <LogDir>/{platform,web,mqtt}/; empty = stdout only
+	DataDir   string
+	Admin     AdminConfig
+	Bootstrap BootstrapConfig
 }
 
 type AdminConfig struct {
@@ -264,10 +255,6 @@ func Load() Config {
 		},
 		OTA: OTAConfig{
 			Dir: getenv("OTA_DIR", ""),
-		},
-		Automation: AutomationConfig{
-			Upstream: strings.TrimRight(strings.TrimSpace(getenv("NODERED_UPSTREAM", "")), "/"),
-			EnvFile:  strings.TrimSpace(getenv("AUTOMATION_ENV_FILE", "")),
 		},
 		Platform: PlatformConfig{
 			Name:                   getenv("PLATFORM_NAME", "Cogitor IoT", "SERVER_PLATFORM_NAME"),

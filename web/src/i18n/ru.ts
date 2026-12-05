@@ -1,6 +1,5 @@
 export const ru: Record<string, string> = {
   'nav.monitoring': 'Мониторинг',
-  'nav.automation': 'Автоматизация',
   'monitoring.dashboards': 'Дашборды',
   'monitoring.alerts': 'Оповещения',
   'monitoring.channels': 'Каналы',
@@ -235,9 +234,6 @@ export const ru: Record<string, string> = {
   'nav.group.administration': 'Администрирование',
   'nav.auditLog': 'Журнал аудита',
   'nav.deviceGroups': 'Группы устройств',
-  'automation.title': 'Автоматизация',
-  'automation.unavailable': 'Автоматизация на этом сервере не включена.',
-  'automation.starting': 'Автоматизация запускается.',
 
   // ── Общее ───────────────────────────────────────────────────────────
   'common.loading': 'Загрузка…',
