@@ -16,6 +16,17 @@ import {
   EMBED_CONFIG_MAX_BYTES,
   STM32_CONFIG_MAX_BYTES,
   stm32ConfigSupported,
+  SOURCE_CHUNK_BYTES,
+  base64ToBytes,
+  sha256Hex,
+  scriptCapability,
+  scriptEditAllowed,
+  splitSourceChunks,
+  applySourceChunk,
+  emptySource,
+  uploadScript,
+  scriptCommitManifest,
+  isScriptAppletName,
 } from './codec.ts';
 import { en } from '../../i18n/en.ts';
 import { ru } from '../../i18n/ru.ts';
@@ -118,6 +129,98 @@ test('configFits honours an explicit STM32 limit of 127 bytes', () => {
   assert.equal(STM32_CONFIG_MAX_BYTES, 127);
   assert.equal(configFits({ a: 1 }, STM32_CONFIG_MAX_BYTES), true);
   assert.equal(configFits({ big: 'x'.repeat(130) }, STM32_CONFIG_MAX_BYTES), false);
+});
+
+test('script capability follows features, langs and editable', () => {
+  const full = scriptCapability({
+    features: ['applets', 'script', 'lang:lua', 'lang:wasm'],
+    script: { langs: ['lua'], editable: true },
+  });
+  assert.equal(full.enabled, true);
+  assert.equal(full.editable, true);
+  assert.deepEqual(full.langs, ['lua']);
+  const hidden = scriptCapability({ features: ['applets', 'lang:lua'] });
+  assert.equal(hidden.enabled, false);
+  assert.equal(scriptEditAllowed(hidden, { name: 'thermo', kind: 'script' }), false);
+  assert.equal(scriptEditAllowed(full, { name: 'thermo', kind: 'script' }), true);
+  assert.equal(scriptEditAllowed(full, { name: 'lua', kind: 'builtin' }), false);
+  assert.equal(scriptEditAllowed(full, { name: 'metrics', kind: 'script' }), false);
+  assert.equal(isScriptAppletName('thermo'), true);
+  assert.equal(isScriptAppletName('wasm'), false);
+});
+
+test('source chunks are 384 decoded bytes in order and reassemble', () => {
+  const payload = new Uint8Array(400);
+  for (let i = 0; i < payload.length; i++) payload[i] = i & 0xff;
+  const chunks = splitSourceChunks(payload);
+  assert.equal(chunks.length, 2);
+  assert.equal(chunks[0].offset, 0);
+  assert.equal(chunks[1].offset, SOURCE_CHUNK_BYTES);
+  assert.equal(base64ToBytes(chunks[0].data).length, SOURCE_CHUNK_BYTES);
+  let state = emptySource();
+  state = applySourceChunk(state, {
+    lang: 'lua',
+    size: payload.length,
+    sha256: 'abc',
+    offset: 0,
+    length: SOURCE_CHUNK_BYTES,
+    content: chunks[0].data,
+    manifest: { name: 'thermo', version: '0.3.1' },
+  });
+  state = applySourceChunk(state, {
+    offset: SOURCE_CHUNK_BYTES,
+    length: payload.length - SOURCE_CHUNK_BYTES,
+    content: chunks[1].data,
+    manifest: { name: 'ignored' },
+  });
+  assert.deepEqual(state.bytes, payload);
+  assert.equal(state.lang, 'lua');
+  assert.equal(state.manifest.version, '0.3.1');
+  assert.throws(() => applySourceChunk(emptySource(), { offset: 10, length: 0, content: '' }), /offset/);
+});
+
+test('sha256Hex matches the empty and abc vectors', async () => {
+  assert.equal(await sha256Hex(new Uint8Array()), 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
+  assert.equal(await sha256Hex(new TextEncoder().encode('abc')), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+});
+
+test('uploadScript stops, sends ordered chunks, commits, then starts', async () => {
+  const calls = [];
+  const payload = new Uint8Array(400);
+  payload[0] = 7;
+  await uploadScript(async (params) => {
+    calls.push(params.action);
+    if (params.action === 'source-chunk') {
+      return { data: { received: params.offset + base64ToBytes(params.data).length } };
+    }
+    return { data: { stage: 'upload' } };
+  }, {
+    name: 'thermo',
+    lang: 'lua',
+    bytes: payload,
+    manifest: scriptCommitManifest({ description: 'keep' }, { name: 'thermo', title: 'Thermo', version: '0.3.2', lang: 'lua' }),
+    stopFirst: true,
+    startAfter: true,
+  });
+  assert.deepEqual(calls, ['stop', 'source-begin', 'source-chunk', 'source-chunk', 'source-commit', 'start']);
+});
+
+test('uploadScript aborts the session when commit fails and does not retry', async () => {
+  const calls = [];
+  await assert.rejects(() => uploadScript(async (params) => {
+    calls.push(params.action);
+    if (params.action === 'source-commit') throw new Error('sha256 mismatch');
+    if (params.action === 'source-chunk') return { data: { received: params.offset + base64ToBytes(params.data).length } };
+    return { data: {} };
+  }, {
+    name: 'thermo',
+    lang: 'lua',
+    bytes: new Uint8Array([1, 2, 3]),
+    manifest: { name: 'thermo', kind: 'script', lang: 'lua', abi: 1 },
+    stopFirst: false,
+    startAfter: false,
+  }), /sha256 mismatch/);
+  assert.deepEqual(calls, ['source-begin', 'source-chunk', 'source-commit', 'source-abort']);
 });
 
 test('stm32ConfigSupported requires a config object in the applet-config reply', () => {

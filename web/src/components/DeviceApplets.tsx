@@ -4,6 +4,7 @@ import { formatBytes } from '../utils/format';
 import { errorMsg, useToast } from './Toast';
 import { AppletConsole } from './applets/AppletConsole';
 import { AppletInstallModal } from './applets/AppletInstallModal';
+import { ScriptEditor } from './applets/ScriptEditor';
 import { appletRpc, parseAutostart } from './applets/protocol';
 import {
   configFits,
@@ -11,6 +12,8 @@ import {
   detectAppletProtocol,
   EMBED_CONFIG_MAX_BYTES,
   normalizeReportedApps,
+  scriptCapability,
+  scriptEditAllowed,
   STM32_CONFIG_MAX_BYTES,
   stm32ConfigSupported,
   transportState,
@@ -19,7 +22,7 @@ import {
 // Dynamic applets on the device. Two firmware families are supported:
 //  - STM32 (hello-stm32f4, spec iot-platform-applets-spec.md): chunked install, console, autostart.
 //  - embed (ESP32, spec iot-platform-embed-applets-spec.md): builtin/script kinds, create/destroy,
-//    transport switch, install by URL (catalog, not wired yet), no console in v1.
+//    transport switch, script editor via source-* RPC. Catalog install by URL is not wired.
 
 type AppletListItem = {
   name: string;
@@ -103,6 +106,7 @@ export function DeviceApplets({
   const toast = useToast();
   const protocol = detectAppletProtocol(reported);
   const isEmbed = protocol === 'embed';
+  const scriptCaps = scriptCapability(reported);
   const transport = transportState(reported);
   const reportedRows = normalizeReportedApps(reported?.apps);
 
@@ -114,6 +118,9 @@ export function DeviceApplets({
   const [busy, setBusy] = useState('');
   const [openName, setOpenName] = useState<string | null>(null);
   const [installTarget, setInstallTarget] = useState<{ name?: string; state?: string } | null>(null);
+  const [scriptTarget, setScriptTarget] = useState<
+    { mode: 'new' } | { mode: 'edit'; name: string; state: string } | null
+  >(null);
 
   // RPC needs the device online and a write role (the RPC route is write-only).
   const actionsEnabled = online && canWrite;
@@ -209,7 +216,7 @@ export function DeviceApplets({
   const lastSeenText = lastSeenAt ? new Date(lastSeenAt).toLocaleString() : '—';
 
   const renderActions = (r: Row) => {
-    const locked = !actionsEnabled || !!busy || !!installTarget;
+    const locked = !actionsEnabled || !!busy || !!installTarget || !!scriptTarget;
     const isRunning = r.state === 'running';
     const stopReason = stopBlock(r);
     const stopDisabled = locked || !isRunning || !!stopReason;
@@ -224,6 +231,9 @@ export function DeviceApplets({
 
     const buttons: ReactNode[] = [];
     buttons.push(btn('btn-outline-secondary', !actionsEnabled || !!busy, () => setOpenName(r.name), t('applets.details'), 'details'));
+    if (isEmbed && scriptEditAllowed(scriptCaps, r)) {
+      buttons.push(btn('btn-outline-primary', locked, () => setScriptTarget({ mode: 'edit', name: r.name, state: r.state }), t('applets.editScript'), 'edit'));
+    }
 
     if (isEmbed) {
       if (isTransport) {
@@ -303,16 +313,26 @@ export function DeviceApplets({
                 <button
                   type="button"
                   className="btn btn-primary btn-sm"
-                  disabled={!!busy || !!installTarget}
+                  disabled={!!busy || !!installTarget || !!scriptTarget}
                   onClick={() => setInstallTarget({})}
                 >
                   {t('applets.installBtn')}
                 </button>
               )}
+              {isEmbed && scriptCaps.enabled && scriptCaps.editable && scriptCaps.langs.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  disabled={!!busy || !!scriptTarget}
+                  onClick={() => setScriptTarget({ mode: 'new' })}
+                >
+                  {t('applets.newScript')}
+                </button>
+              )}
               <button
                 type="button"
                 className="btn btn-outline-secondary btn-sm"
-                disabled={loading || !!installTarget}
+                disabled={loading || !!installTarget || !!scriptTarget}
                 onClick={() => void loadList()}
               >
                 {t('common.refresh')}
@@ -406,6 +426,17 @@ export function DeviceApplets({
           onOpenApplet={setOpenName}
           onChanged={loadList}
           onClose={() => setOpenName(null)}
+        />
+      )}
+
+      {scriptTarget && isEmbed && (
+        <ScriptEditor
+          deviceId={deviceId}
+          target={scriptTarget}
+          caps={scriptCaps}
+          takenNames={rows.map((r) => r.name)}
+          onSaved={loadList}
+          onClose={() => setScriptTarget(null)}
         />
       )}
 

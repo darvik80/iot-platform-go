@@ -4,6 +4,13 @@
 export const APPLET_CHUNK_SIZE = 192;
 export const APPLET_MAX_FILE_SIZE = 65536;
 
+// embed script editor (iot-platform-script-editor-spec.md): decoded chunk cap.
+export const SOURCE_CHUNK_BYTES = 384;
+
+// Names the firmware reserves for builtins and language engines. A script
+// cannot be created or edited under one of these.
+const RESERVED_APPLET_NAMES = new Set(['mqtt', 'coap', 'metrics', 'ota', 'led', 'lua', 'wasm', 'iot']);
+
 export const SAFE_CONSOLE_COMMANDS = [
   'PING',
   'APPS',
@@ -46,8 +53,28 @@ export function bytesToBase64(bytes: Uint8Array): string {
   return btoa(bin);
 }
 
+export function base64ToBytes(data: string): Uint8Array {
+  const bin = atob(data);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+export async function sha256Hex(bytes: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 export function isValidAppletName(name: string): boolean {
   return /^[a-z0-9_-]{1,15}$/.test(name) && name !== 'iot';
+}
+
+export function isReservedAppletName(name: string): boolean {
+  return RESERVED_APPLET_NAMES.has(name);
+}
+
+export function isScriptAppletName(name: string): boolean {
+  return isValidAppletName(name) && !isReservedAppletName(name);
 }
 
 export function inferAppletName(filename: string): string {
@@ -165,6 +192,197 @@ export function stm32ConfigSupported(data: unknown): boolean {
 
 // Parse autostart from either current firmware ({ autostart: { [name]: bool } })
 // or target firmware ({ name, autostart: bool, config }).
+export type ScriptLang = 'lua' | 'wasm';
+
+export type ScriptCaps = {
+  enabled: boolean;
+  editable: boolean;
+  langs: ScriptLang[];
+};
+
+function asFeatureList(reported: Record<string, unknown> | undefined): string[] {
+  const raw = reported?.features;
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((x): x is string => typeof x === 'string');
+}
+
+function asScriptLang(value: unknown): ScriptLang | null {
+  return value === 'lua' || value === 'wasm' ? value : null;
+}
+
+// "script" in features shows the editor. Languages come from reported.script.langs
+// when that array is present, otherwise from lang:* features. editable gates uploads.
+export function scriptCapability(reported: Record<string, unknown> | undefined): ScriptCaps {
+  const features = asFeatureList(reported);
+  const enabled = features.includes('script');
+  const block = reported?.script;
+  const fromBlock: ScriptLang[] = [];
+  let hasLangBlock = false;
+  if (block !== null && typeof block === 'object' && !Array.isArray(block)) {
+    const langs = (block as { langs?: unknown }).langs;
+    if (Array.isArray(langs)) {
+      hasLangBlock = true;
+      for (const item of langs) {
+        const lang = asScriptLang(item);
+        if (lang && !fromBlock.includes(lang)) fromBlock.push(lang);
+      }
+    }
+  }
+  const fromFeatures: ScriptLang[] = [];
+  for (const feature of features) {
+    if (!feature.startsWith('lang:')) continue;
+    const lang = asScriptLang(feature.slice('lang:'.length));
+    if (lang && !fromFeatures.includes(lang)) fromFeatures.push(lang);
+  }
+  const langs = hasLangBlock ? fromBlock : fromFeatures;
+  const editable = enabled
+    && block !== null
+    && typeof block === 'object'
+    && (block as { editable?: unknown }).editable === true;
+  return { enabled, editable, langs };
+}
+
+export function scriptEditAllowed(caps: ScriptCaps, row: { name: string; kind?: string }): boolean {
+  return caps.enabled && row.kind === 'script' && !isReservedAppletName(row.name);
+}
+
+export type SourceChunk = {
+  offset: number;
+  data: string;
+};
+
+export function splitSourceChunks(bytes: Uint8Array): SourceChunk[] {
+  const chunks: SourceChunk[] = [];
+  for (let offset = 0; offset < bytes.length; offset += SOURCE_CHUNK_BYTES) {
+    const slice = bytes.subarray(offset, Math.min(offset + SOURCE_CHUNK_BYTES, bytes.length));
+    chunks.push({ offset, data: bytesToBase64(slice) });
+  }
+  return chunks;
+}
+
+export type SourceGetChunk = {
+  lang?: unknown;
+  size?: unknown;
+  sha256?: unknown;
+  offset?: unknown;
+  length?: unknown;
+  eof?: unknown;
+  content?: unknown;
+  manifest?: unknown;
+};
+
+export type SourceAssembly = {
+  bytes: Uint8Array;
+  lang?: ScriptLang;
+  size?: number;
+  sha256?: string;
+  manifest?: Record<string, unknown>;
+};
+
+export function emptySource(): SourceAssembly {
+  return { bytes: new Uint8Array(0) };
+}
+
+export function applySourceChunk(state: SourceAssembly, chunk: SourceGetChunk): SourceAssembly {
+  const offset = typeof chunk.offset === 'number' ? chunk.offset : 0;
+  if (offset !== state.bytes.length) {
+    throw new Error('offset');
+  }
+  const raw = typeof chunk.content === 'string' && chunk.content !== '' ? base64ToBytes(chunk.content) : new Uint8Array(0);
+  if (typeof chunk.length === 'number' && raw.length !== chunk.length) {
+    throw new Error('length');
+  }
+  const bytes = new Uint8Array(state.bytes.length + raw.length);
+  bytes.set(state.bytes);
+  bytes.set(raw, state.bytes.length);
+  const lang = asScriptLang(chunk.lang) ?? state.lang;
+  const manifest = offset === 0 && chunk.manifest !== null && typeof chunk.manifest === 'object' && !Array.isArray(chunk.manifest)
+    ? chunk.manifest as Record<string, unknown>
+    : state.manifest;
+  return {
+    bytes,
+    lang,
+    size: typeof chunk.size === 'number' ? chunk.size : state.size,
+    sha256: typeof chunk.sha256 === 'string' ? chunk.sha256.toLowerCase() : state.sha256,
+    manifest,
+  };
+}
+
+export function luaScriptTemplate(name: string): string {
+  return `-- ${name}\n`;
+}
+
+// Smallest WASM module: magic + version. Enough for a new script before a file is chosen.
+export const MINIMAL_WASM = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
+
+export function scriptCommitManifest(
+  base: Record<string, unknown> | undefined,
+  fields: { name: string; title: string; version: string; lang: ScriptLang },
+): Record<string, unknown> {
+  return {
+    ...(base ?? {}),
+    name: fields.name,
+    title: fields.title,
+    version: fields.version,
+    kind: 'script',
+    lang: fields.lang,
+    abi: typeof base?.abi === 'number' ? base.abi : 1,
+  };
+}
+
+export type ScriptRpc = (params: Record<string, unknown>) => Promise<{ data?: Record<string, unknown> | null }>;
+
+export async function uploadScript(rpc: ScriptRpc, opts: {
+  name: string;
+  lang: ScriptLang;
+  bytes: Uint8Array;
+  manifest: Record<string, unknown>;
+  stopFirst: boolean;
+  startAfter: boolean;
+}): Promise<void> {
+  if (opts.bytes.length < 1 || opts.bytes.length > APPLET_MAX_FILE_SIZE) {
+    throw new Error('size');
+  }
+  if (opts.stopFirst) {
+    await rpc({ action: 'stop', name: opts.name });
+  }
+  const sha256 = await sha256Hex(opts.bytes);
+  const chunks = splitSourceChunks(opts.bytes);
+  try {
+    await rpc({
+      action: 'source-begin',
+      name: opts.name,
+      lang: opts.lang,
+      size: opts.bytes.length,
+      sha256,
+    });
+    let received = 0;
+    for (const chunk of chunks) {
+      if (chunk.offset !== received) throw new Error('offset');
+      const res = await rpc({
+        action: 'source-chunk',
+        name: opts.name,
+        offset: chunk.offset,
+        data: chunk.data,
+      });
+      const next = res.data?.received;
+      received = typeof next === 'number' ? next : received + base64ToBytes(chunk.data).length;
+    }
+    if (received !== opts.bytes.length) throw new Error('size');
+    await rpc({ action: 'source-commit', name: opts.name, manifest: opts.manifest });
+  } catch (err) {
+    try {
+      await rpc({ action: 'source-abort', name: opts.name });
+    } catch {
+      /* the device may already have dropped the session */
+    }
+    throw err;
+  }
+  if (opts.startAfter) {
+    await rpc({ action: 'start', name: opts.name });
+  }
+}
+
 export function parseAutostart(data: unknown, name: string): boolean | undefined {
   if (!data || typeof data !== 'object') return undefined;
   const raw = (data as { autostart?: unknown }).autostart;
