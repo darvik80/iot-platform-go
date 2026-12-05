@@ -226,14 +226,13 @@ Not available over CoAP: attribute request (`a/req`, reported cannot be read bac
 
 ---
 
-## 7. Applets and scripts (RPC)
+## 7. Applets (RPC and UART)
 
-Applets are driven by ordinary RPC calls (`r/req` → `r/res`, `code: 0` required, 30 s timeout per call). The device announces its capabilities in reported attributes:
+Applets are driven by ordinary RPC (`r/req` → `r/res`, `code: 0`, 30 s timeout) and, on STM32, by the `cmd` console. The dashboard does not upload script sources (`source-*`); UART/RPC on the device is enough for scripts.
 
 | Reported key | Meaning |
 |---|---|
-| `features` | `applets` shows the Applets tab; `script` the script editor; `lang:lua`, `lang:wasm` the languages |
-| `script` | `{"editable": true, "langs": ["lua"]}`; `editable` allows uploads, `langs` (when present) overrides `lang:*` |
+| `features` | `applets` shows the Applets tab |
 | `transport` | `{"active": "mqtt", "available": ["mqtt", "coap"]}`; its presence marks the embed family (ESP32), otherwise STM32 |
 | `apps` | STM32: `{"name": "state"}`; embed: `{"name": {"kind", "state", "ram", "version"}}` |
 
@@ -249,16 +248,11 @@ Applets are driven by ordinary RPC calls (`r/req` → `r/res`, `code: 0` require
 | `applet` / `install-begin` | `name`, `file` (`app`\|`json`), `size`, `crc32` | Start install, file ≤ 65536 bytes |
 | `applet` / `install-chunk` | `seq`, `crc32`, `data` | base64, ≤ 192 bytes before encoding (STM32) |
 | `applet` / `install-end`, `install-abort` | — | Finish / abort install |
-| `applet` / `source-begin` | `name`, `lang`, `size`, `sha256` | Start script source upload |
-| `applet` / `source-chunk` | `name`, `offset`, `data` | base64, ≤ 384 bytes before encoding; reply `data.received` |
-| `applet` / `source-commit` | `name`, `manifest` | Manifest: `name`, `title`, `version`, `kind: "script"`, `lang`, `abi` (default `1`) |
-| `applet` / `source-abort` | `name` | Abort upload |
-| `applet` / `source-get` | `name`, `offset`, `max: 384` | Reply: `lang`, `size`, `sha256`, `offset`, `length`, `eof`, `content` (base64), `manifest` (at `offset: 0`) |
 | `applet-config` / `get` | `name` | STM32; the UI allows saving only when the reply has a `config` object |
 | `applet-config` / `set` | `name`, `config`, `autostart?` | STM32, JSON ≤ 127 bytes |
 | `cmd` | `line` | Console; reply `data.text`. The UI sends only `PING`, `APPS`, `LS flash`, `LS flash apps`, `LS sd`, `BOOT` |
 
-CRC-32 is IEEE 802.3, 8 hex characters. Applet name: `^[a-z0-9_-]{1,15}$`, not `iot`. The names `mqtt`, `coap`, `metrics`, `ota`, `led`, `lua`, `wasm`, `iot` are reserved: a script cannot be created or edited under them.
+CRC-32 is IEEE 802.3, 8 hex characters. Applet name: `^[a-z0-9_-]{1,15}$`, not `iot`.
 
 ---
 

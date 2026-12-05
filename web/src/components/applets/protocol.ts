@@ -1,16 +1,8 @@
 import { api } from '../../api/client';
 import {
   APPLET_MAX_FILE_SIZE,
-  applySourceChunk,
   crc32Hex,
-  emptySource,
-  sha256Hex,
-  SOURCE_CHUNK_BYTES,
   splitInstallChunks,
-  uploadScript,
-  type ScriptLang,
-  type SourceAssembly,
-  type SourceGetChunk,
 } from './codec';
 
 export {
@@ -79,51 +71,6 @@ export type InstallFileOptions = {
   isCancelled: () => boolean;
   onProgress: (sent: number, total: number) => void;
 };
-
-export async function fetchScriptSource(deviceId: number, name: string): Promise<SourceAssembly> {
-  let state = emptySource();
-  for (let guard = 0; guard < 512; guard++) {
-    const res = await appletRpc<SourceGetChunk>(deviceId, 'applet', {
-      action: 'source-get',
-      name,
-      offset: state.bytes.length,
-      max: SOURCE_CHUNK_BYTES,
-    });
-    const chunk = res.data ?? {};
-    state = applySourceChunk(state, chunk);
-    if (chunk.eof === true) {
-      if (typeof state.size === 'number' && state.bytes.length !== state.size) {
-        throw new Error('size mismatch');
-      }
-      if (state.sha256) {
-        const got = await sha256Hex(state.bytes);
-        if (got !== state.sha256) throw new Error('sha256 mismatch');
-      }
-      return state;
-    }
-  }
-  throw new Error('source truncated');
-}
-
-export async function saveScriptSource(
-  deviceId: number,
-  opts: {
-    name: string;
-    lang: ScriptLang;
-    bytes: Uint8Array;
-    manifest: Record<string, unknown>;
-    stopFirst: boolean;
-    startAfter: boolean;
-  },
-): Promise<void> {
-  await uploadScript(
-    async (params) => {
-      const res = await appletRpc<Record<string, unknown> | null>(deviceId, 'applet', params);
-      return { data: res.data };
-    },
-    opts,
-  );
-}
 
 export async function installAppletFile(opts: InstallFileOptions): Promise<void> {
   const { deviceId, name, file, bytes, isCancelled, onProgress } = opts;

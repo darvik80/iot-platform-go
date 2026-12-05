@@ -321,34 +321,6 @@ button.monitoring-legend-row { cursor: pointer; }
 .monitoring-widget.is-drop-target { outline: 2px solid var(--accent); }
 .monitoring-drag { cursor: grab; letter-spacing: -0.12em; }
 .monitoring-custom-range { display: grid; gap: 0.35rem; }
-.script-lua {
-  .cm-editor {
-    height: 22rem;
-    background: var(--input-bg);
-    color: var(--fg);
-    border: 1px solid var(--border);
-    border-radius: 0.375rem;
-    font-size: 0.8125rem;
-  }
-  .cm-scroller { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-  .cm-content { padding: 0.35rem 0; caret-color: var(--fg); }
-  .cm-gutters {
-    background: var(--panel-inset);
-    color: var(--muted);
-    border-right: 1px solid var(--border);
-    border-radius: 0.375rem 0 0 0.375rem;
-  }
-  .cm-activeLine, .cm-activeLineGutter { background: transparent; }
-  .cm-cursor { border-left-color: var(--fg); }
-  .cm-editor.cm-focused { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .cm-selectionBackground { background: color-mix(in srgb, var(--accent) 28%, transparent); }
-  .tok-keyword { color: var(--accent); font-weight: 600; }
-  .tok-comment { color: var(--muted); font-style: italic; }
-  .tok-string, .tok-string2 { color: var(--ok); }
-  .tok-number { color: var(--warning); }
-  .tok-atom, .tok-bool { color: var(--crit); }
-  .tok-variableName.tok-definition { color: var(--accent); }
-}
 
 .monitoring-legend-label { display: flex; align-items: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .monitoring-legend-value { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }

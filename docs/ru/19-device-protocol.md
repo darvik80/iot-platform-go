@@ -226,41 +226,33 @@ ACL для `short`:
 
 ---
 
-## 7. Апплеты и скрипты (RPC)
+## 7. Апплеты (RPC и UART)
 
-Апплеты управляются обычными RPC-вызовами (`r/req` → `r/res`, `code: 0` обязателен, таймаут 30 с на каждый вызов). Возможности устройство объявляет в reported-атрибутах:
+Апплеты управляются обычными RPC (`r/req` → `r/res`, `code: 0`, таймаут 30 с) и, на STM32, консолью `cmd`. Дашборд не загружает исходники скриптов (`source-*`); для скриптов достаточно UART/RPC на устройстве.
 
 | Reported-ключ | Значение |
 |---|---|
-| `features` | `applets` — вкладка «Апплеты»; `script` — редактор скриптов; `lang:lua`, `lang:wasm` — языки |
-| `script` | `{"editable": true, "langs": ["lua"]}`; `editable` разрешает загрузку, `langs` (если есть) заменяет `lang:*` |
+| `features` | `applets` — вкладка «Апплеты» |
 | `transport` | `{"active": "mqtt", "available": ["mqtt", "coap"]}`; наличие объекта = семейство embed (ESP32), иначе STM32 |
 | `apps` | STM32: `{"name": "state"}`; embed: `{"name": {"kind", "state", "ram", "version"}}` |
 
 | Метод / `action` | Params | Назначение |
 |---|---|---|
 | `applet` / `list` | — | `data.applets`: `[{name, state, ram, refs, kind, version}]` |
-| `applet` / `start`, `stop`, `restart` | `name` | Управление; `message: "scheduled"` — выполнение отложено |
+| `applet` / `start`, `stop`, `restart` | `name` | Управление; `message: "scheduled"` — действие отложено |
 | `applet` / `create`, `destroy` | `name` | Builtin-апплеты embed |
 | `applet` / `remove` | `name` | Удаление |
 | `applet` / `info` | `name` | Манифест и метаданные |
 | `applet` / `transport.set` | `transport` | Смена транспорта (embed); `408` не означает ошибку |
 | `applet` / `config-set` | `name`, `config` | Конфиг embed, JSON ≤ 2048 байт |
-| `applet` / `install-begin` | `name`, `file` (`app`\|`json`), `size`, `crc32` | Начало установки, файл ≤ 65536 байт |
+| `applet` / `install-begin` | `name`, `file` (`app`|`json`), `size`, `crc32` | Начало установки, файл ≤ 65536 байт |
 | `applet` / `install-chunk` | `seq`, `crc32`, `data` | base64, ≤ 192 байт до кодирования (STM32) |
 | `applet` / `install-end`, `install-abort` | — | Завершение / отмена установки |
-| `applet` / `source-begin` | `name`, `lang`, `size`, `sha256` | Начало загрузки исходника скрипта |
-| `applet` / `source-chunk` | `name`, `offset`, `data` | base64, ≤ 384 байт до кодирования; ответ `data.received` |
-| `applet` / `source-commit` | `name`, `manifest` | Манифест: `name`, `title`, `version`, `kind: "script"`, `lang`, `abi` (по умолчанию `1`) |
-| `applet` / `source-abort` | `name` | Отмена загрузки |
-| `applet` / `source-get` | `name`, `offset`, `max: 384` | Ответ: `lang`, `size`, `sha256`, `offset`, `length`, `eof`, `content` (base64), `manifest` (при `offset: 0`) |
 | `applet-config` / `get` | `name` | STM32; сохранение в UI доступно, только если в ответе есть объект `config` |
 | `applet-config` / `set` | `name`, `config`, `autostart?` | STM32, JSON ≤ 127 байт |
 | `cmd` | `line` | Консоль; ответ `data.text`. UI шлёт только `PING`, `APPS`, `LS flash`, `LS flash apps`, `LS sd`, `BOOT` |
 
-CRC-32 — IEEE 802.3, 8 hex-символов. Имя апплета: `^[a-z0-9_-]{1,15}$`, не `iot`. Имена `mqtt`, `coap`, `metrics`, `ota`, `led`, `lua`, `wasm`, `iot` зарезервированы: скрипт с таким именем не создаётся и не редактируется.
-
----
+CRC-32 — IEEE 802.3, 8 hex-символов. Имя апплета: `^[a-z0-9_-]{1,15}$`, не `iot`.
 
 ## 8. Шина правил — не для устройств
 
