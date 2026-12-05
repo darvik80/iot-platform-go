@@ -1,6 +1,6 @@
 # Automation (Node-RED)
 
-The automation editor ships in the `iot-platform` package. The `iot-platform-automation` unit runs Node-RED on `127.0.0.1:1880`, and the platform proxies it onto the **Automation** page. The editor joins the rules bus as an external plugin: after the setup wizard the package writes the credentials itself. [Package](#package) lists the files and units. The rules bus is unchanged (see [Node-RED MQTT credentials](#node-red-mqtt-credentials)).
+Node-RED is a separate process (`docker-compose.yml`, profile `nodered` / Synology). The platform provides a rules bus for MQTT-based automation and integrations with external systems like Node-RED. Node-RED has no dedicated MQTT credentials: it connects to the embedded broker as an **external plugin** (see [Node-RED MQTT credentials](#node-red-mqtt-credentials)).
 
 ## Integration guide
 
@@ -120,7 +120,7 @@ Click **Copy all** and save the credentials — the password won't be shown agai
 
 1. Double-click **MQTT Connection** → **Edit connection node**.
 2. Tabs `Server` / `Security`:
-   - **Server**: `platform` when both services run from `docker-compose.yml`, otherwise the platform host (`host.docker.internal` / LAN IP). The Cogitor bus nodes use `MQTT_BROKER_HOST` and port `1883` themselves; set the same host here only for a stock `mqtt` node. **Port**: `1883`
+   - **Server**: `platform` when both services run from `docker-compose.yml`, otherwise the platform host (`host.docker.internal` / LAN IP) — the shipped flow uses `MQTT_BROKER_HOST`, **Port**: `1883`
    - TLS (optional): **Port**: `8883`, enable *Enable TLS* — see [05-mqtt-tls.md](05-mqtt-tls.md)
 3. Tab **Security**:
    - **User ID**: `MQTT User` from the creation step (`extplg_…`)
@@ -148,7 +148,7 @@ Denied: `platform/v1/events/#`, `#`, `+`, other accounts' `platform/v1/events/{o
 ### Verification
 
 1. **Deploy** in Node-RED — the MQTT node should show a green `connect` status.
-2. Dashboard → **Transport** → **MQTT**: the *Connected clients* table should show a row with kind = `plugin` and username `extplg_{account_slug}_{plugin_id}`; the plugin status in Settings → External Plugins becomes `online`.
+2. Dashboard → **MQTT**: the *Connected clients* table should show a row with kind = `plugin` and username `extplg_{account_slug}_{plugin_id}`; the plugin status in Settings → External Plugins becomes `online`.
 
 ### Troubleshooting
 
@@ -163,31 +163,35 @@ Denied: `platform/v1/events/#`, `#`, `+`, other accounts' `platform/v1/events/{o
 
 ## Example flow
 
-`deploy/nodered/flows.json` opens a **Cogitor** tab: an `iot event` node is already subscribed to every device's telemetry in the account and wired to a debug node. The **Cogitor** palette also has `iot rpc`, `iot desired` and `iot ota`. The shared `iot bus` config connects on its own: host `MQTT_BROKER_HOST`, port `MQTT_BROKER_PORT`, user and password `IOT_MQTT_USER` / `IOT_MQTT_PASS` (the external plugin credentials, never a device token), slug `ACCOUNT_SLUG`. Topics are built as `platform/v1/events/{ACCOUNT_SLUG}/…` and `platform/v1/commands/{ACCOUNT_SLUG}/…`.
+`deploy/nodered/flows.json` ships a minimal example: an `mqtt in` node on device status events wired to a debug node, plus an `mqtt-broker` config node. On first start `entrypoint.sh` replaces `__MQTT_BROKER__` with `MQTT_BROKER_HOST` (default `host.docker.internal`, i.e. the platform running on the Docker host) and `__ACCOUNT_SLUG__` with `ACCOUNT_SLUG` (default `default`; must match the plugin's MQTT user `extplg_{account_slug}_{id}`).
 
-The stock Node-RED nodes stay in the palette. A function node can read `global.get("cogitor").accountSlug` and `global.get("cogitor").rulesBus`. Extra nodes still install through the Palette Manager into that runtime's data directory.
+After import, open the broker node and set the external-plugin `MQTT User` / `MQTT Password`. The shipped `mqtt in` topic `platform/v1/events/+/+/status` does not include the account slug and is rejected by the ACL — change it to `platform/v1/events/{account_slug}/+/+/status`.
 
-The package installs the nodes at `/opt/iot-platform/etc/automation/nodes` and copies the flow to `/opt/iot-platform/lib/automation/flows.json` once. A later upgrade leaves that flow in place.
+The dashboard does not link to or embed Node-RED: open its editor directly in the browser (`http://<host>:1880` by default).
 
-The editor is the dashboard page **Automation**. The package runs Node-RED on `127.0.0.1:1880`, and the platform unit sets `NODERED_UPSTREAM=http://127.0.0.1:1880`. The platform proxies that address onto the same origin, under `/automation/ui`, and the shell shows the editor full-bleed. The browser does not open port 1880. A signed cookie from the logged-in session authorizes the proxy. `editor.css` restyles the editor to the Cogitor surfaces and hides the Node-RED title. Nginx in front of the platform must forward `Upgrade` / `Connection` on `/` (or at least on `/automation/ui`) — otherwise the editor shows **Lost connection to server, reconnecting…**. The sample site in [12-deploy-vds.md](12-deploy-vds.md) does that.
+## Docker-compose
 
-## Package
+In the root `docker-compose.yml` the `nodered` service (`nodered/node-red:4.0`, port `${NODERED_PORT:-1880}`) belongs to the `nodered` profile: `docker compose --profile nodered up -d`. The same file also has the `platform` service; the platform may equally run elsewhere (bare-metal/systemd, deb package, `docker run`) — see [13-deploy-docker.md](13-deploy-docker.md).
 
-`make deb` puts the editor into `iot-platform_<version>_amd64.deb`. The package carries its own Node.js 20 and Node-RED 4.0.9 under `/opt/iot-platform/automation`, so the server does not need a `nodejs` apt package. After `dpkg -i` the package enables `iot-platform` and `iot-platform-automation`.
+### Volume structure
 
-| Item | Location |
-|------|----------|
-| Runtime | `/opt/iot-platform/automation` |
-| Settings, nodes, flow template | `/opt/iot-platform/etc/automation` |
-| Flows, credentials, Palette Manager nodes | `/opt/iot-platform/lib/automation` |
-| Bus credentials | `/opt/iot-platform/etc/automation.env` |
-| Editor unit | `iot-platform-automation.service` |
-| Log | `/var/log/iot-platform/automation.log` |
+- `./nodered/data:/data` — bind mount for flows, credentials, node_modules
+- `./nodered/settings.js:/data/settings.js:ro` — Node-RED settings (read-only)
+- `./nodered/flows.json:/templates/flows.json:ro` — flows template (copied on first start)
+- `./nodered/entrypoint.sh:/entrypoint-custom.sh:ro` — entrypoint script
 
-The editor listens only on `127.0.0.1:1880`. After the setup wizard the platform registers the external plugin `nodered` on the first active account and writes `automation.env`: broker host `127.0.0.1`, the MQTT port, the slug, user `extplg_{slug}_nodered` and the password. The editor unit waits for that file and then starts. A complete file is left untouched. To issue a new password, delete the `IOT_MQTT_PASS` line and restart `iot-platform`, then `iot-platform-automation`.
+Environment: `NODERED_CREDENTIAL_SECRET` (encrypts Node-RED credentials) and `MQTT_BROKER_HOST` (broker host substituted into the flow template).
 
-The installed editor serves the first account.
+On first start the entrypoint script copies `flows.json` from `/templates/` to `/data/` (if not already there). After that Node-RED works with files in `deploy/nodered/data/`.
 
-A local `docker compose --profile nodered` remains available for development and is described in [13-deploy-docker.md](13-deploy-docker.md). Product installation and configuration go through the package.
+### Updating flows.json
 
-`NODERED_MQTT_USER` and `NODERED_MQTT_PASSWORD` are gone. The platform does not read them, and migration `010_drop_nodered_creds.sql` dropped `nodered_mqtt_user` / `nodered_mqtt_pass`. The editor connects as an external plugin, and the package writes the credentials.
+1. Edit `deploy/nodered/flows.json` on the host
+2. Delete `deploy/nodered/data/flows.json` (a bind mount, so `docker compose down -v` does not remove it)
+3. Restart: `docker compose up -d`
+
+Or update flows through the Node-RED web interface (Deploy) — they will be saved in `deploy/nodered/data/`.
+
+### `NODERED_MQTT_USER` / `NODERED_MQTT_PASSWORD` variables
+
+Removed. The platform no longer reads them and the `nodered_mqtt_user` / `nodered_mqtt_pass` settings were dropped by migration `010_drop_nodered_creds.sql`. Node-RED connects as an external plugin via dashboard credentials.

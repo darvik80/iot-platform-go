@@ -28,8 +28,6 @@ services:
       MQTT_PUBLIC_PORT: ${IOT_MQTT_PORT:-1883}
       MQTT_WS_PUBLIC_PORT: ${IOT_MQTT_WS_PORT:-8083}
       MQTT_TLS_PUBLIC_PORT: ${IOT_MQTT_TLS_PORT:-8883}
-      # Node-RED on the compose network. The browser loads it through /automation/ui.
-      NODERED_UPSTREAM: ${NODERED_UPSTREAM:-http://nodered:1880}
     # Optional platform settings (PUBLIC_BASE_URL, JWT_SECRET, SMTP_*, ...).
     # Only variables present in the file are passed, so config.yml from the
     # setup wizard still applies to everything left out.
@@ -55,22 +53,16 @@ services:
       # "platform" when both run from this file; Docker=host.docker.internal,
       # Podman=host.containers.internal for a platform outside compose.
       MQTT_BROKER_HOST: ${MQTT_BROKER_HOST:-platform}
-      MQTT_BROKER_PORT: ${MQTT_BROKER_PORT:-1883}
       # Account slug of the external plugin used by Node-RED (extplg_{slug}_{id})
       ACCOUNT_SLUG: ${ACCOUNT_SLUG:-default}
-      # External-plugin MQTT user. Not a device token.
-      IOT_MQTT_USER: ${IOT_MQTT_USER:-}
-      IOT_MQTT_PASS: ${IOT_MQTT_PASS:-}
     entrypoint: ["/entrypoint-custom.sh"]
     volumes:
       - ./deploy/nodered/data:/data
       - ./deploy/nodered/settings.js:/data/settings.js:ro
       - ./deploy/nodered/flows.json:/templates/flows.json:ro
       - ./deploy/nodered/entrypoint.sh:/entrypoint-custom.sh:ro
-      - ./deploy/nodered/nodes:/data/nodes:ro
-      - ./deploy/nodered/editor.css:/data/editor.css:ro
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:1880/automation/ui/"]
+      test: ["CMD", "curl", "-f", "http://localhost:1880/"]
       interval: 30s
       timeout: 5s
       retries: 5

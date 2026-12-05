@@ -1,9 +1,0 @@
-{
-  "name": "iot-platform-automation",
-  "private": true,
-  "description": "Node-RED runtime installed by the iot-platform package",
-  "dependencies": {
-    "mqtt": "5.10.4",
-    "node-red": "4.0.9"
-  }
-}

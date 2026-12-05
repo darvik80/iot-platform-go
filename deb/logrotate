@@ -1,5 +1,4 @@
-/var/log/iot-platform/platform.log
-/var/log/iot-platform/automation.log {
+/var/log/iot-platform/platform.log {
     weekly
     rotate 8
     size 10M

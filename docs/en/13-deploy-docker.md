@@ -324,9 +324,7 @@ If another broker uses 1883 on the host, publish MQTT on another host port: `IOT
 
 ---
 
-## Node-RED (local profile)
-
-The product is installed and configured by the `.deb` package, see [06-automation.md](06-automation.md). The rest of this section is only the local Compose profile.
+## Node-RED (optional)
 
 Service `nodered` in `docker-compose.yml`, started with `--profile nodered`:
 

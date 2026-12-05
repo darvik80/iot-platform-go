@@ -1,6 +1,6 @@
 # Автоматизация (Node-RED)
 
-Редактор автоматизации входит в пакет `iot-platform`. Юнит `iot-platform-automation` поднимает Node-RED на `127.0.0.1:1880`, платформа проксирует его на страницу **Автоматизация**. К шине редактор подключается как внешний плагин: после мастера настройки пакет сам записывает креды. Раздел [Пакет](#пакет) описывает файлы и юниты. Шина правил остаётся прежней (см. [MQTT-креды Node-RED](#mqtt-креды-node-red)).
+Node-RED — отдельный процесс (`docker-compose.yml`, профиль `nodered` / Synology). Платформа предоставляет шину правил для MQTT-автоматизации и интеграций с внешними системами, такими как Node-RED. Отдельных MQTT-кредов у Node-RED нет: он подключается к встроенному брокеру как **внешний плагин** (см. [MQTT-креды Node-RED](#mqtt-креды-node-red)).
 
 ## Руководство по интеграции
 
@@ -120,7 +120,7 @@ RPC-команда (платформа выделяет device-facing `id`):
 
 1. Дважды кликнуть по **MQTT Connection** → **Edit connection node**.
 2. Вкладки `Server` / `Security`:
-   - **Server**: `platform`, если оба сервиса запущены из `docker-compose.yml`, иначе хост платформы (`host.docker.internal` / LAN IP). Ноды шины Cogitor сами берут `MQTT_BROKER_HOST` и порт `1883`; тот же хост нужен здесь только для обычной ноды `mqtt`. **Port**: `1883`
+   - **Server**: `platform`, если оба сервиса запущены из `docker-compose.yml`, иначе хост платформы (`host.docker.internal` / LAN IP) — поставляемый flow использует `MQTT_BROKER_HOST`, **Port**: `1883`
    - TLS (опционально): **Port**: `8883`, включить *Enable TLS* — см. [05-mqtt-tls.md](05-mqtt-tls.md)
 3. Вкладка **Security**:
    - **User ID**: `MQTT User` из шага создания (`extplg_…`)
@@ -148,7 +148,7 @@ RPC-команда (платформа выделяет device-facing `id`):
 ### Проверка
 
 1. **Deploy** в Node-RED — на MQTT-ноде должен появиться зелёный статус `connect`.
-2. Дашборд → **Транспорт** → **MQTT**: в таблице *Connected clients* видна строка с kind = `plugin` и username `extplg_{account_slug}_{plugin_id}`; статус плагина в Settings → External Plugins становится `online`.
+2. Дашборд → **MQTT**: в таблице *Connected clients* видна строка с kind = `plugin` и username `extplg_{account_slug}_{plugin_id}`; статус плагина в Settings → External Plugins становится `online`.
 
 ### Устранение проблем
 
@@ -163,34 +163,38 @@ RPC-команда (платформа выделяет device-facing `id`):
 
 ## Пример потока
 
-`deploy/nodered/flows.json` открывает вкладку **Cogitor**: нода `iot event` уже подписана на телеметрию всего аккаунта и соединена с debug. Рядом в палитре **Cogitor** лежат `iot rpc`, `iot desired` и `iot ota`. Общая config-нода `iot bus` подключается сама: хост `MQTT_BROKER_HOST`, порт `MQTT_BROKER_PORT`, пользователь и пароль `IOT_MQTT_USER` / `IOT_MQTT_PASS` (креды внешнего плагина, не токен устройства), slug `ACCOUNT_SLUG`. Топики собираются как `platform/v1/events/{ACCOUNT_SLUG}/…` и `platform/v1/commands/{ACCOUNT_SLUG}/…`.
+`deploy/nodered/flows.json` содержит минимальный пример: нода `mqtt in` на события статуса устройств, подключённая к debug-ноде, и config-нода `mqtt-broker`. При первом старте `entrypoint.sh` подставляет вместо `__MQTT_BROKER__` значение `MQTT_BROKER_HOST` (по умолчанию `host.docker.internal`, т.е. платформа на Docker-хосте), а вместо `__ACCOUNT_SLUG__` — `ACCOUNT_SLUG` (по умолчанию `default`; должен совпадать с MQTT-пользователем плагина `extplg_{account_slug}_{id}`).
 
-Стандартные ноды Node-RED остаются на месте. В function-ноде шина доступна как `global.get("cogitor").accountSlug` и `global.get("cogitor").rulesBus`. Установка чужих нод — Palette Manager, каталог данных аккаунта не меняется.
+После импорта откройте broker-ноду и укажите `MQTT User` / `MQTT Password` внешнего плагина. Поставляемый топик `mqtt in` `platform/v1/events/+/+/status` не содержит slug аккаунта и отклоняется ACL — замените его на `platform/v1/events/{account_slug}/+/+/status`.
 
-Пакет ставит ноды в `/opt/iot-platform/etc/automation/nodes` и один раз копирует поток в `/opt/iot-platform/lib/automation/flows.json`. Повторная установка этот поток не затирает.
+Дашборд не ссылается на Node-RED и не встраивает его: открывайте редактор напрямую в браузере (по умолчанию `http://<host>:1880`).
 
-Редактор — это страница дашборда **Автоматизация**. Пакет поднимает Node-RED на `127.0.0.1:1880`, а юнит платформы задаёт `NODERED_UPSTREAM=http://127.0.0.1:1880`. Платформа проксирует этот адрес на тот же origin, путь `/automation/ui`, и оболочка показывает редактор на всю область страницы. Браузер порт 1880 не открывает. Прокси пускает запрос по подписанной cookie вошедшей сессии. `editor.css` красит редактор в поверхности Cogitor и убирает заголовок Node-RED. Nginx перед платформой должен прокидывать `Upgrade` / `Connection` на `/` (или хотя бы на `/automation/ui`) — иначе редактор пишет **Lost connection to server, reconnecting…**. Пример сайта в [12-deploy-vds.md](12-deploy-vds.md) это делает.
+## Docker-compose
 
-## Пакет
+В корневом `docker-compose.yml` сервис `nodered` (`nodered/node-red:4.0`, порт `${NODERED_PORT:-1880}`) входит в профиль `nodered`: `docker compose --profile nodered up -d`. В том же файле есть сервис `platform`; платформа может работать и отдельно (bare-metal/systemd, deb-пакет, `docker run`) — см. [13-deploy-docker.md](13-deploy-docker.md).
 
-`make deb` кладёт редактор в `iot-platform_<version>_amd64.deb`. В пакете свой Node.js 20 и Node-RED 4.0.9 в `/opt/iot-platform/automation`, системный пакет `nodejs` на сервере не нужен. После `dpkg -i` пакет включает `iot-platform` и `iot-platform-automation`.
+### Структура томов
 
-| Что | Где |
-|-----|-----|
-| Рантайм | `/opt/iot-platform/automation` |
-| Настройки, ноды, шаблон потока | `/opt/iot-platform/etc/automation` |
-| Потоки, credentials, ноды из Palette Manager | `/opt/iot-platform/lib/automation` |
-| Доступ к шине | `/opt/iot-platform/etc/automation.env` |
-| Юнит редактора | `iot-platform-automation.service` |
-| Лог | `/var/log/iot-platform/automation.log` |
+- `./nodered/data:/data` — bind-монтирование для flows, credentials, node_modules
+- `./nodered/settings.js:/data/settings.js:ro` — настройки Node-RED (read-only)
+- `./nodered/flows.json:/templates/flows.json:ro` — шаблон flows (копируется при первом старте)
+- `./nodered/entrypoint.sh:/entrypoint-custom.sh:ro` — entrypoint-скрипт
 
-Редактор слушает только `127.0.0.1:1880`. После мастера настройки платформа регистрирует внешний плагин `nodered` на первый активный аккаунт и записывает `automation.env`: хост брокера `127.0.0.1`, порт MQTT, slug, пользователь `extplg_{slug}_nodered` и пароль. Юнит редактора ждёт эту запись и стартует. Готовый файл платформа не перезаписывает. Чтобы выдать новый пароль, удалите строку `IOT_MQTT_PASS` и перезапустите `iot-platform`, затем `iot-platform-automation`.
+Окружение: `NODERED_CREDENTIAL_SECRET` (шифрует credentials Node-RED) и `MQTT_BROKER_HOST` (хост брокера, подставляемый в шаблон flow).
 
-Один установленный редактор обслуживает первый аккаунт.
+При первом старте entrypoint-скрипт копирует `flows.json` из `/templates/` в `/data/` (если его там нет). После этого Node-RED работает с файлами в `deploy/nodered/data/`.
 
-Локальный `docker compose --profile nodered` остаётся для разработки и описан в [13-deploy-docker.md](13-deploy-docker.md). Установка и настройка продукта идут через пакет.
+### Обновление flows.json
 
-Переменные `NODERED_MQTT_USER` и `NODERED_MQTT_PASSWORD` удалены. Платформа их не читает, а настройки `nodered_mqtt_user` / `nodered_mqtt_pass` сняты миграцией `010_drop_nodered_creds.sql`. Редактор подключается как внешний плагин, креды пишет сам пакет.
+1. Отредактировать `deploy/nodered/flows.json` на хосте
+2. Удалить `deploy/nodered/data/flows.json` (это bind-монтирование, `docker compose down -v` его не удаляет)
+3. Перезапустить: `docker compose up -d`
+
+Либо обновить flows через веб-интерфейс Node-RED (Deploy) — они сохранятся в `deploy/nodered/data/`.
+
+### Переменные `NODERED_MQTT_USER` / `NODERED_MQTT_PASSWORD`
+
+Удалены. Платформа их не читает, а настройки `nodered_mqtt_user` / `nodered_mqtt_pass` удалены миграцией `010_drop_nodered_creds.sql`. Node-RED подключается как внешний плагин через креды из дашборда.
 
 ---
 

@@ -19,28 +19,6 @@ CONF
     chown iot-platform:iot-platform /opt/iot-platform/etc/config.yml
 fi
 
-# Seed the editor data directory. Flows are copied only when absent so a
-# later package upgrade keeps the deployed flow. Palette installs write into
-# this directory; the shipped nodes stay on the package path.
-mkdir -p /opt/iot-platform/lib/automation
-if [ -e /opt/iot-platform/lib/automation/nodes ] && [ ! -L /opt/iot-platform/lib/automation/nodes ]; then
-    rm -rf /opt/iot-platform/lib/automation/nodes
-fi
-ln -sfn /opt/iot-platform/etc/automation/nodes /opt/iot-platform/lib/automation/nodes
-ln -sfn /opt/iot-platform/etc/automation/editor.css /opt/iot-platform/lib/automation/editor.css
-if [ ! -f /opt/iot-platform/lib/automation/flows.json ]; then
-    cp /opt/iot-platform/etc/automation/flows.json /opt/iot-platform/lib/automation/flows.json
-fi
-chown iot-platform:iot-platform /opt/iot-platform/lib/automation /opt/iot-platform/lib/automation/flows.json
-
-automation_ready=0
-if [ -x /opt/iot-platform/automation/runtime/bin/node ] \
-    && [ -f /opt/iot-platform/automation/node_modules/node-red/red.js ]; then
-    automation_ready=1
-else
-    echo "bundled automation editor is missing; the Automation page will stay offline" >&2
-fi
-
 # Reload systemd units
 if [ -d /run/systemd/system ]; then
     systemctl daemon-reload
@@ -51,10 +29,6 @@ if [ -d /run/systemd/system ]; then
     if [ "$1" = "configure" ] || [ "$1" = "abort-remove" ] || [ "$1" = "abort-deconfigure" ]; then
         systemctl enable iot-platform.service
         systemctl restart iot-platform.service
-        if [ "$automation_ready" = "1" ]; then
-            systemctl enable iot-platform-automation.service
-            systemctl restart iot-platform-automation.service
-        fi
     fi
 fi
 
@@ -71,22 +45,17 @@ cat <<EOF
   Setup wizard :  http://${HOSTNAME}:8080
   MQTT broker  :  mqtt://${HOSTNAME}:1883
   MQTT over WS :  ws://${HOSTNAME}:8083/
-  Automation   :  the Automation page after the wizard
 
   Open the setup wizard in your browser to complete
   the initial configuration (database, admin account,
-  SMTP, MQTT TLS, etc.). The package then writes the
-  editor credentials and starts the automation service.
+  SMTP, MQTT TLS, etc.).
 
   Layout:
-    Application : /opt/iot-platform/{bin,etc,lib}
-    Editor      : /opt/iot-platform/etc/automation
-    Editor data : /opt/iot-platform/lib/automation
+    Application : /opt/iot-platform/{bin,etc,lib,certs}
     Logs        : /var/log/iot-platform/platform.log
-                  /var/log/iot-platform/automation.log
 
   Service management:
-    sudo systemctl status  iot-platform iot-platform-automation
+    sudo systemctl status  iot-platform
     sudo systemctl restart iot-platform
     tail -f /var/log/iot-platform/platform.log
 
