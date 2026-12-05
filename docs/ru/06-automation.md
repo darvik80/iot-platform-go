@@ -173,7 +173,7 @@ RPC-команда (платформа выделяет device-facing `id`):
 
 ## Пакет
 
-`make deb` кладёт редактор в `iot-platform_<version>_amd64.deb`. После `dpkg -i` пакет сам включает два юнита: `iot-platform` и `iot-platform-automation`. Нужны `nodejs` (>= 18) и `npm`: `postinst` ставит Node-RED 4.0.9 в `/opt/iot-platform/automation`.
+`make deb` кладёт редактор в `iot-platform_<version>_amd64.deb`. В пакете свой Node.js 20 и Node-RED 4.0.9 в `/opt/iot-platform/automation`, системный пакет `nodejs` на сервере не нужен. После `dpkg -i` пакет включает `iot-platform` и `iot-platform-automation`.
 
 | Что | Где |
 |-----|-----|

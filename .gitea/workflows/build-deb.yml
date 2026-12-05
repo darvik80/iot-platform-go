@@ -92,7 +92,7 @@ jobs:
           SSH="ssh -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
           SCP="scp -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
           $SCP "$DEB" "$USER@$HOST:/tmp/${DEB}"
-          $SSH "$USER@$HOST" "sudo dpkg -i /tmp/${DEB} && sudo apt-get install -f -y && rm -f /tmp/${DEB}"
+          $SSH "$USER@$HOST" "sudo dpkg -i /tmp/${DEB} || sudo apt-get install -f -y; sudo apt-get install -f -y; rm -f /tmp/${DEB}; dpkg -s iot-platform | grep -q 'ok installed'"
           echo "deploy ok"
 
   # ── 3. Publish to cogitor-products ─────────────────────────────────

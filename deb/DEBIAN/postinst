@@ -34,19 +34,11 @@ fi
 chown iot-platform:iot-platform /opt/iot-platform/lib/automation /opt/iot-platform/lib/automation/flows.json
 
 automation_ready=0
-if command -v node >/dev/null 2>&1 && command -v npm >/dev/null 2>&1; then
-    node_major=$(node -p "process.versions.node.split('.')[0]" 2>/dev/null || echo 0)
-    if [ "$node_major" -ge 18 ] 2>/dev/null; then
-        if npm install --prefix /opt/iot-platform/automation --omit=dev --no-audit --no-fund; then
-            automation_ready=1
-        else
-            echo "npm install of the automation editor failed; the Automation page will stay offline" >&2
-        fi
-    else
-        echo "Node.js 18 or newer is required for the automation editor" >&2
-    fi
+if [ -x /opt/iot-platform/automation/runtime/bin/node ] \
+    && [ -f /opt/iot-platform/automation/node_modules/node-red/red.js ]; then
+    automation_ready=1
 else
-    echo "node and npm are required for the automation editor" >&2
+    echo "bundled automation editor is missing; the Automation page will stay offline" >&2
 fi
 
 # Reload systemd units

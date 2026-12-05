@@ -173,7 +173,7 @@ The editor is the dashboard page **Automation**. The package runs Node-RED on `1
 
 ## Package
 
-`make deb` puts the editor into `iot-platform_<version>_amd64.deb`. After `dpkg -i` the package enables two units: `iot-platform` and `iot-platform-automation`. It needs `nodejs` (>= 18) and `npm`: `postinst` installs Node-RED 4.0.9 under `/opt/iot-platform/automation`.
+`make deb` puts the editor into `iot-platform_<version>_amd64.deb`. The package carries its own Node.js 20 and Node-RED 4.0.9 under `/opt/iot-platform/automation`, so the server does not need a `nodejs` apt package. After `dpkg -i` the package enables `iot-platform` and `iot-platform-automation`.
 
 | Item | Location |
 |------|----------|
