@@ -345,9 +345,10 @@ The saved object has `id`, `account_id`, `name`, `version` (initially `1`) and `
 
 For `PUT /dashboards/{id}`, send `name`, the **current `version`**, and the **complete `widgets` array**. The update replaces all widgets and increments the version. On `409`, refetch the full dashboard, reapply edits and submit its new version. Never save a list summary as a full dashboard: its empty `widgets` would remove the layout.
 
-- Maximum 50 dashboards/account, 24 widgets/dashboard and 1–8 distinct `(device_id, key)` sources/widget. Widget IDs must be unique within a dashboard.
+- Maximum 50 dashboards/account, 24 widgets/dashboard and 1–8 distinct sources/widget. A pinned source is a `(device_id, key)` pair. A dashboard-filter source is `"repeat":"device"` with `device_id` `0` and no scope: the dashboard device filter expands it. Widget IDs must be unique within a dashboard.
 - `type`: `line`, `bar`, `stat`, `gauge`, `table`; `aggregation`: `avg`, `min`, `max`, `sum`, `last`; `width`: `6` or `12`.
 - `window_seconds`: `60..2678400` (31 days); gauge requires `min < max`; source colors are six-digit hex (`#RRGGBB`, default `#3d9cf0`).
+- Optional `unit` (≤16 characters), `decimals` (`0..6`), `section` (≤40 characters, groups panels in the UI) and up to four `thresholds` (`value` plus `#RRGGBB`). Threshold values must be finite and unique.
 - Use numeric sources for line/bar/gauge and numeric aggregates; `last` also supports boolean/text values in stat/table. The wizard enforces type compatibility; numeric API aggregates ignore non-numeric rows.
 - `/metrics` lists actual received telemetry keys (up to 1000/device), not product-schema declarations. `kind` is `number`, `boolean` or `text`; `last_seen` is receive time in Unix milliseconds.
 
@@ -363,9 +364,13 @@ For `PUT /dashboards/{id}`, send `name`, the **current `version`**, and the **co
     "window_seconds": 3600, "aggregation": "avg", "width": 6, "min": 0, "max": 100
   },
   "from": 1700000000000,
-  "to": 1700003600000
+  "to": 1700003600000,
+  "device_ids": [1, 2],
+  "window_seconds": 3600
 }
 ```
+
+`device_ids` is optional, at most 32 ids from this account. Pinned sources outside the set are omitted. A `repeat: "device"` source expands to those ids (or to every device in the account when the filter is omitted; more than 32 devices then requires a filter). Unknown ids are ignored. One query returns at most 64 series. A `repeat: "device"` series is labeled `Device: metric` even for a single device. When one source expands to several devices, each series is colored by device and devices with no samples in the window are omitted. A single pinned source with no samples still returns `points: []`. `window_seconds` overrides the widget window for this query when `from` and `to` are omitted; it is not saved. The dashboard UI stores the same filter in the page query: `dashboard`, `devices`, `range=now-6h` (or `from`/`to` unix milliseconds).
 
 Illustrative `200` response when samples exist:
 

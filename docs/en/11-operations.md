@@ -122,17 +122,18 @@ Open `/monitoring` in the dashboard: **Dashboards**, **Alerts**, **Channels**, *
 ### Build a dashboard
 
 1. Create a named dashboard, then open the widget wizard.
-2. Select a device and its **actually received metrics**, not just product-schema declarations. Add up to eight distinct device/metric sources, including sources from different devices in the account.
+2. Choose **Dashboard filter** to draw one metric for every device selected on the dashboard, or **Chosen devices** to pin up to eight device/metric pairs. Metrics are keys actually received, not just product-schema declarations.
 3. Choose `line`, `bar`, `stat`, `gauge` or `table`; set the title, labels, colors, time window and aggregation (`avg`, `min`, `max`, `sum`, `last`).
-4. Use numeric metrics for line/bar/gauge and numeric aggregates. `last` also permits boolean/text values in stat/table. For a gauge, set a minimum smaller than its maximum.
-5. Preview, save and arrange widgets; width `6` is half-width and `12` is full-width. Narrow screens stack widgets.
+4. On the dashboard, filter by device (up to 32) and set a shared time range, including a custom start and end within 31 days. The choice is stored in this browser and in the page URL (`devices`, `range=now-6h` or `from`/`to`); **Copy link** shares that view. Empty means all devices. Click a legend row to keep one series. Devices with no samples are left off a multi-device series. Duplicate a widget, give it a section title to group the grid, and drag it onto another panel to reorder. Optional unit, decimals and thresholds color the value; a firing threshold rule for the same metric is drawn on the chart.
+5. Use numeric metrics for line/bar/gauge and numeric aggregates. `last` also permits boolean/text values in stat/table. For a gauge, set a minimum smaller than its maximum.
+6. Preview, save and arrange widgets; width `6` is half-width and `12` is full-width. Narrow screens stack widgets.
 
 The wizard cannot offer a metric until telemetry has arrived. An empty interval means **no data**, not zero. Numeric aggregates ignore non-numeric samples; `last` selects the latest measurement in each bucket.
 
 | Limit / behavior | Value |
 |------------------|-------|
 | Dashboards per account / widgets per dashboard | 50 / 24 |
-| Sources per widget | 1–8 distinct device/metric pairs |
+| Sources per widget | 1–8 pinned pairs, or dashboard-filter metrics expanded to at most 32 devices and 64 series |
 | Widget window | 60 seconds–31 days |
 | Series query | Up to 240 points per source, bucketed across the entire requested window |
 | Stat / gauge query | One whole-window aggregate per source when data exists |

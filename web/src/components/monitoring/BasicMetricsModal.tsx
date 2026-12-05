@@ -33,6 +33,7 @@ export function BasicMetricsModal({
 }) {
   const t = useT();
   const [deviceId, setDeviceId] = useState(devices[0]?.id || 0);
+  const [follow, setFollow] = useState(true);
   const [loading, setLoading] = useState(false);
   const [catalogError, setCatalogError] = useState('');
   const [retry, setRetry] = useState(0);
@@ -110,9 +111,11 @@ export function BasicMetricsModal({
     }
     const widgets: Widget[] = selected.map(r => ({
       id: newWidgetID(),
-      title: `${deviceName} — ${t(r.labelKey)}`,
+      title: follow ? t(r.labelKey) : `${deviceName} — ${t(r.labelKey)}`,
       type: r.type,
-      sources: [{ device_id: deviceId, key: r.key.trim(), label: `${deviceName}: ${r.key.trim()}`, color: r.color }],
+      sources: [follow
+        ? { device_id: 0, key: r.key.trim(), label: t(r.labelKey), color: r.color, repeat: 'device' as const }
+        : { device_id: deviceId, key: r.key.trim(), label: `${deviceName}: ${r.key.trim()}`, color: r.color }],
       window_seconds: 3600,
       aggregation: r.type === 'gauge' || r.type === 'stat' ? 'last' : r.aggregation,
       width: 6,
@@ -136,7 +139,11 @@ export function BasicMetricsModal({
       <form onSubmit={e => { e.preventDefault(); void save(); }}>
         <fieldset disabled={busy}>
           <p className="small muted">{t('monitoring.basic.help')}</p>
-          <Field label={t('common.device')}>
+          <label className="d-flex align-items-start gap-2 mb-3">
+            <input type="checkbox" className="form-check-input mt-1" checked={follow} onChange={e => setFollow(e.target.checked)} />
+            <span><span>{t('monitoring.basic.followFilter')}</span><small className="d-block muted">{t('monitoring.basic.followFilterHelp')}</small></span>
+          </label>
+          <Field label={t(follow ? 'monitoring.sampleDevice' : 'common.device')}>
             <select className="form-select" value={deviceId} onChange={e => setDeviceId(Number(e.target.value))}>
               <option value={0} disabled>{t('monitoring.chooseDevice')}</option>
               {devices.map(d => <option key={d.id} value={d.id}>{d.name || d.device_id}</option>)}

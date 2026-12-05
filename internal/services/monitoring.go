@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"sort"
+	"strconv"
 	"strings"
 
 	"cogitor-iot-platform/internal/db"
@@ -26,6 +28,11 @@ const monitorMaxPoints = 240
 // monitorMaxScopeDevices caps how many devices one widget source may expand into
 // (tag/product/group). Keeps dashboard queries from issuing unbounded telemetry scans.
 const monitorMaxScopeDevices = 32
+
+// monitorMaxSeries caps device×metric lines returned by one widget query.
+const monitorMaxSeries = 64
+
+var monitorPalette = []string{"#3d9cf0", "#3ecf8e", "#e6a23c", "#f07178", "#b69cff", "#46c9d4", "#ed91c1", "#b9c96c"}
 
 var monitorAggregates = map[string]string{"avg": "AVG", "min": "MIN", "max": "MAX", "sum": "SUM", "last": ""}
 var monitorTypes = map[string]struct{ scalar bool }{
@@ -88,6 +95,32 @@ func (p *Platform) validateMonitorWidget(accountID int64, w *models.MonitoringWi
 	if math.IsNaN(w.Min) || math.IsNaN(w.Max) || math.IsInf(w.Min, 0) || math.IsInf(w.Max, 0) || (w.Type == "gauge" && w.Min >= w.Max) {
 		return monitorInvalid("invalid gauge range")
 	}
+	w.Unit = strings.TrimSpace(w.Unit)
+	w.Section = strings.TrimSpace(w.Section)
+	if len(w.Unit) > 16 || strings.ContainsAny(w.Unit, "\r\n") {
+		return monitorInvalid("unit must be at most 16 characters")
+	}
+	if len(w.Section) > 40 || strings.ContainsAny(w.Section, "\r\n") {
+		return monitorInvalid("section must be at most 40 characters")
+	}
+	if w.Decimals != nil && (*w.Decimals < 0 || *w.Decimals > 6) {
+		return monitorInvalid("decimals must be from 0 to 6")
+	}
+	if len(w.Thresholds) > 4 {
+		return monitorInvalid("at most four thresholds")
+	}
+	seenThreshold := map[string]bool{}
+	for i := range w.Thresholds {
+		band := &w.Thresholds[i]
+		if math.IsNaN(band.Value) || math.IsInf(band.Value, 0) || !monitorColor.MatchString(band.Color) {
+			return monitorInvalid("invalid threshold")
+		}
+		key := strconv.FormatFloat(band.Value, 'g', -1, 64)
+		if seenThreshold[key] {
+			return monitorInvalid("duplicate threshold")
+		}
+		seenThreshold[key] = true
+	}
 	if len(w.Sources) == 0 || len(w.Sources) > 8 {
 		return monitorInvalid("select between one and eight metric sources")
 	}
@@ -104,12 +137,21 @@ func (p *Platform) validateMonitorWidget(accountID int64, w *models.MonitoringWi
 		if !monitorColor.MatchString(s.Color) {
 			return monitorInvalid("color must be a six-digit hex value")
 		}
+		s.Repeat = strings.TrimSpace(s.Repeat)
+		if s.Repeat != "" && s.Repeat != "device" {
+			return monitorInvalid("unsupported source repeat")
+		}
 		hasScope := s.Scope != nil && s.Scope.Type != ""
 		hasDevice := s.DeviceID > 0
-		if !hasScope && !hasDevice {
+		if s.Repeat == "device" {
+			if hasScope || hasDevice {
+				return monitorInvalid("dashboard device source cannot pin a device or scope")
+			}
+			s.DeviceID = 0
+			s.Scope = nil
+		} else if !hasScope && !hasDevice {
 			return monitorInvalid("metric source needs device_id or scope")
-		}
-		if hasScope {
+		} else if hasScope {
 			validTypes := map[models.ScopeType]bool{models.ScopeDevice: true, models.ScopeGroup: true, models.ScopeProduct: true, models.ScopeTag: true}
 			if !validTypes[s.Scope.Type] {
 				return monitorInvalid("invalid scope type")
@@ -133,7 +175,7 @@ func (p *Platform) validateMonitorWidget(accountID int64, w *models.MonitoringWi
 				return err
 			}
 		}
-		identity := fmt.Sprintf("%d/%s/%v", s.DeviceID, s.Key, s.Scope)
+		identity := fmt.Sprintf("%s/%d/%s/%v", s.Repeat, s.DeviceID, s.Key, s.Scope)
 		if seen[identity] {
 			return monitorInvalid("duplicate metric source")
 		}
@@ -302,12 +344,35 @@ func (p *Platform) QueryMonitoring(accountID int64, in models.MonitoringQuery) (
 	if err := p.validateMonitorWidget(accountID, &in.Widget); err != nil {
 		return nil, err
 	}
+	filter, err := normalizeMonitorFilter(in.DeviceIDs)
+	if err != nil {
+		return nil, err
+	}
+	if in.WindowSeconds != 0 && (in.WindowSeconds < 60 || in.WindowSeconds > monitorMaxWindow) {
+		return nil, monitorInvalid("window must be between one minute and 31 days")
+	}
+	var allowed []int64
+	if len(filter) > 0 {
+		owned, err := p.monitorDeviceNames(accountID, filter)
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range filter {
+			if _, ok := owned[id]; ok {
+				allowed = append(allowed, id)
+			}
+		}
+	}
 	now := db.NowMS()
 	if in.To == 0 {
 		in.To = now
 	}
 	if in.From == 0 {
-		in.From = in.To - int64(in.Widget.WindowSeconds)*1000
+		window := in.Widget.WindowSeconds
+		if in.WindowSeconds > 0 {
+			window = in.WindowSeconds
+		}
+		in.From = in.To - int64(window)*1000
 	}
 	if in.From < 0 || in.From >= in.To || in.To > now+60000 || in.To-in.From > int64(monitorMaxWindow)*1000 {
 		return nil, monitorInvalid("invalid query time range")
@@ -317,25 +382,49 @@ func (p *Platform) QueryMonitoring(accountID int64, in models.MonitoringQuery) (
 	if monitorTypes[in.Widget.Type].scalar {
 		bucket = in.To - in.From + 1
 	}
+	type plannedSource struct {
+		source    models.MetricSource
+		deviceIDs []int64
+	}
+	plans := make([]plannedSource, 0, len(in.Widget.Sources))
+	total := 0
+	filterActive := len(filter) > 0
 	for _, s := range in.Widget.Sources {
-		deviceIDs := []int64{s.DeviceID}
-		if s.Scope != nil && s.Scope.Type != "" && s.Scope.Type != models.ScopeDevice {
-			ids, err := p.ResolveScopeCapped(accountID, *s.Scope, monitorMaxScopeDevices)
-			if err != nil {
-				return nil, err
-			}
-			deviceIDs = ids
-		} else if s.DeviceID <= 0 {
+		ids, err := p.monitorSourceDeviceIDs(accountID, s, filterActive, allowed)
+		if err != nil {
+			return nil, err
+		}
+		if len(ids) == 0 {
 			continue
 		}
+		total += len(ids)
+		if total > monitorMaxSeries {
+			return nil, monitorInvalid("too many series; narrow the device filter")
+		}
+		plans = append(plans, plannedSource{source: s, deviceIDs: ids})
+	}
+	nameIDs := make([]int64, 0, total)
+	for _, plan := range plans {
+		nameIDs = append(nameIDs, plan.deviceIDs...)
+	}
+	names, err := p.monitorDeviceNames(accountID, nameIDs)
+	if err != nil {
+		return nil, err
+	}
+	for _, plan := range plans {
+		s := plan.source
+		deviceIDs := plan.deviceIDs
 		for _, deviceID := range deviceIDs {
 			series := models.MonitoringSeries{DeviceID: deviceID, Key: s.Key, Label: s.Label, Color: s.Color, Points: []models.MonitoringPoint{}}
 			if series.Label == "" {
 				series.Label = s.Key
 			}
-			if len(deviceIDs) > 1 {
-				if name := p.monitorDeviceLabel(deviceID); name != "" {
-					series.Label = name + ": " + s.Key
+			if len(deviceIDs) > 1 || s.Repeat == "device" {
+				if len(deviceIDs) > 1 {
+					series.Color = monitorDeviceColor(deviceID)
+				}
+				if name := names[deviceID]; name != "" {
+					series.Label = name + ": " + series.Label
 				}
 			}
 			var rows *sql.Rows
@@ -378,19 +467,160 @@ func (p *Platform) QueryMonitoring(accountID int64, in models.MonitoringQuery) (
 			if err != nil {
 				return nil, err
 			}
+			if len(series.Points) == 0 && len(deviceIDs) > 1 {
+				continue
+			}
 			out.Series = append(out.Series, series)
 		}
 	}
 	return out, nil
 }
 
-func (p *Platform) monitorDeviceLabel(id int64) string {
-	var name, slug string
-	if err := p.DB.QueryRow(`SELECT name, device_id FROM devices WHERE id=?`, id).Scan(&name, &slug); err != nil {
-		return ""
+func monitorDeviceColor(deviceID int64) string {
+	if deviceID < 0 {
+		deviceID = -deviceID
 	}
+	return monitorPalette[int(deviceID%int64(len(monitorPalette)))]
+}
+
+func normalizeMonitorFilter(ids []int64) ([]int64, error) {
+	if len(ids) > monitorMaxScopeDevices {
+		return nil, monitorInvalid("select at most 32 devices")
+	}
+	seen := map[int64]bool{}
+	out := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if id <= 0 {
+			return nil, monitorInvalid("invalid device filter")
+		}
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		out = append(out, id)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	return out, nil
+}
+
+func (p *Platform) monitorSourceDeviceIDs(accountID int64, s models.MetricSource, filterActive bool, allowed []int64) ([]int64, error) {
+	var ids []int64
+	switch {
+	case s.Repeat == "device":
+		if filterActive {
+			ids = append([]int64(nil), allowed...)
+		} else {
+			var err error
+			ids, err = p.monitorAccountDeviceIDs(accountID, monitorMaxScopeDevices+1)
+			if err != nil {
+				return nil, err
+			}
+			if len(ids) > monitorMaxScopeDevices {
+				return nil, monitorInvalid("select at most 32 devices in the dashboard filter")
+			}
+		}
+	case s.Scope != nil && s.Scope.Type != "" && s.Scope.Type != models.ScopeDevice:
+		resolved, err := p.ResolveScopeCapped(accountID, *s.Scope, monitorMaxScopeDevices)
+		if err != nil {
+			return nil, err
+		}
+		ids = resolved
+		if filterActive {
+			ids = intersectIDs(ids, allowed)
+		}
+	default:
+		if s.DeviceID <= 0 {
+			return nil, nil
+		}
+		if filterActive && !containsID(allowed, s.DeviceID) {
+			return nil, nil
+		}
+		ids = []int64{s.DeviceID}
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	return ids, nil
+}
+
+func containsID(ids []int64, id int64) bool {
+	for _, candidate := range ids {
+		if candidate == id {
+			return true
+		}
+	}
+	return false
+}
+
+func intersectIDs(ids, allowed []int64) []int64 {
+	allow := map[int64]bool{}
+	for _, id := range allowed {
+		allow[id] = true
+	}
+	out := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if allow[id] {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+func (p *Platform) monitorAccountDeviceIDs(accountID int64, limit int) ([]int64, error) {
+	rows, err := p.DB.Query(`SELECT d.id FROM devices d JOIN products pr ON pr.id=d.product_pk WHERE pr.account_id=? ORDER BY d.id LIMIT ?`, accountID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+func (p *Platform) monitorDeviceNames(accountID int64, ids []int64) (map[int64]string, error) {
+	names := map[int64]string{}
+	seen := map[int64]bool{}
+	unique := make([]int64, 0, len(ids))
+	for _, id := range ids {
+		if id <= 0 || seen[id] {
+			continue
+		}
+		seen[id] = true
+		unique = append(unique, id)
+	}
+	if len(unique) == 0 {
+		return names, nil
+	}
+	placeholders := make([]string, len(unique))
+	args := make([]any, 0, len(unique)+1)
+	args = append(args, accountID)
+	for i, id := range unique {
+		placeholders[i] = "?"
+		args = append(args, id)
+	}
+	rows, err := p.DB.Query(`SELECT d.id, d.name, d.device_id FROM devices d JOIN products pr ON pr.id=d.product_pk WHERE pr.account_id=? AND d.id IN (`+strings.Join(placeholders, ",")+`)`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int64
+		var name, slug string
+		if err := rows.Scan(&id, &name, &slug); err != nil {
+			return nil, err
+		}
+		names[id] = deviceDisplayName(name, slug)
+	}
+	return names, rows.Err()
+}
+
+func deviceDisplayName(name, slug string) string {
 	if strings.TrimSpace(name) != "" {
-		return name
+		return strings.TrimSpace(name)
 	}
 	return slug
 }

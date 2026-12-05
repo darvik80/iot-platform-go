@@ -44,7 +44,7 @@ function AccountMonitoring() {
       </div>
       <div id="monitoring-tabpanel" role="tabpanel" aria-labelledby={`monitoring-tab-${tab}`}>
         {(tab === 'dashboards' || tab === 'alerts') && <ResourceState loading={devices.loading} error={devices.error} retry={devices.reload} />}
-        {tab === 'dashboards' && <Dashboards request={request} writable={permissions.writeDashboards} devices={devices.data || []} refresh={refresh} />}
+        {tab === 'dashboards' && <Dashboards request={request} writable={permissions.writeDashboards} devices={devices.data || []} devicesReady={!devices.loading && !devices.error} refresh={refresh} />}
         {tab === 'alerts' && <Alerts request={request} writable={permissions.writeRules} readChannels={permissions.readChannels} devices={devices.data || []} refresh={refresh} />}
         {tab === 'channels' && (permissions.readChannels ? <Channels request={request} writable={permissions.writeRules} refresh={refresh} /> : <p className="panel muted">{t('monitoring.adminOnly')}</p>)}
         {tab === 'history' && <History request={request} refresh={refresh} />}

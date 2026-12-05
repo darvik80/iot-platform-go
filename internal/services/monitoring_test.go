@@ -526,3 +526,105 @@ func TestMonitoringDiscoveryLastValuesAndTimeBounds(t *testing.T) {
 		t.Fatalf("timestamp tie: %+v, %v", got, err)
 	}
 }
+
+func TestMonitoringDashboardDeviceFilter(t *testing.T) {
+	p := newDashboardTestPlatform(t)
+	d1 := dashboardDevice(t, p, 1)
+	d2, _, err := p.CreateDevice(1, DeviceInput{ProductID: "monitor-1", DeviceID: "sensor-b", Name: "Pump"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := db.NowMS()
+	for _, sample := range []struct {
+		id    int64
+		value float64
+	}{{d1.ID, 10}, {d2.ID, 20}} {
+		if _, err := p.DB.Exec(`INSERT INTO telemetry_samples(device_pk,account_id,key,value_num,ts,ingested_at) VALUES(?,1,'temperature',?,?,?)`, sample.id, sample.value, now, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	repeat := dashboardWidget(d1.ID)
+	repeat.Aggregation = "last"
+	repeat.Type = "stat"
+	repeat.Sources = []models.MetricSource{{Key: "temperature", Label: "Temp", Color: "#3d9cf0", Repeat: "device"}}
+	saved, err := p.SaveMonitoringDashboard(1, 0, models.MonitoringDashboard{Name: "fleet", Widgets: []models.MonitoringWidget{repeat}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.Widgets[0].Sources[0].Repeat != "device" || saved.Widgets[0].Sources[0].DeviceID != 0 {
+		t.Fatalf("saved source: %+v", saved.Widgets[0].Sources[0])
+	}
+	got, err := p.QueryMonitoring(1, models.MonitoringQuery{Widget: saved.Widgets[0], DeviceIDs: []int64{d2.ID, d1.ID, d1.ID}})
+	if err != nil || len(got.Series) != 2 {
+		t.Fatalf("both devices: %+v, %v", got, err)
+	}
+	if got.Series[0].DeviceID != d1.ID || got.Series[0].Points[0].Value != 10.0 || got.Series[1].DeviceID != d2.ID || got.Series[1].Points[0].Value != 20.0 {
+		t.Fatalf("series order: %+v", got.Series)
+	}
+	if got.Series[0].Color == got.Series[1].Color || !strings.Contains(got.Series[1].Label, "Pump") || !strings.Contains(got.Series[1].Label, "Temp") {
+		t.Fatalf("labels and colors: %+v", got.Series)
+	}
+	one, err := p.QueryMonitoring(1, models.MonitoringQuery{Widget: saved.Widgets[0], DeviceIDs: []int64{d2.ID}, WindowSeconds: 3600})
+	if err != nil || len(one.Series) != 1 || one.Series[0].DeviceID != d2.ID || one.Series[0].Label != "Pump: Temp" {
+		t.Fatalf("single filter keeps the device name: %+v, %v", one, err)
+	}
+	if _, err := p.DB.Exec(`INSERT INTO telemetry_samples(device_pk,account_id,key,value_num,ts,ingested_at) VALUES(?,1,'onlynorth',?,?,?)`, d1.ID, 7.0, now, now); err != nil {
+		t.Fatal(err)
+	}
+	sparse := saved.Widgets[0]
+	only := sparse.Sources[0]
+	only.Key = "onlynorth"
+	only.Label = "Only"
+	sparse.Sources = []models.MetricSource{only}
+	partial, err := p.QueryMonitoring(1, models.MonitoringQuery{Widget: sparse, DeviceIDs: []int64{d1.ID, d2.ID}})
+	if err != nil || len(partial.Series) != 1 || partial.Series[0].DeviceID != d1.ID {
+		t.Fatalf("devices without samples are omitted: %+v, %v", partial, err)
+	}
+	decimals := 1
+	meta := saved.Widgets[0]
+	meta.ID = "with-meta"
+	meta.Unit = "°C"
+	meta.Decimals = &decimals
+	meta.Section = "Climate"
+	meta.Thresholds = []models.WidgetThreshold{{Value: 25, Color: "#f07178"}}
+	if _, err := p.SaveMonitoringDashboard(1, 0, models.MonitoringDashboard{Name: "meta", Widgets: []models.MonitoringWidget{meta}}); err != nil {
+		t.Fatal(err)
+	}
+	meta.Unit = strings.Repeat("x", 17)
+	if _, err := p.QueryMonitoring(1, models.MonitoringQuery{Widget: meta}); !errors.Is(err, ErrMonitorInvalid) {
+		t.Fatalf("unit length: %v", err)
+	}
+	all, err := p.QueryMonitoring(1, models.MonitoringQuery{Widget: saved.Widgets[0]})
+	if err != nil || len(all.Series) != 2 {
+		t.Fatalf("empty filter expands the account: %+v, %v", all, err)
+	}
+	fixed := dashboardWidget(d1.ID)
+	fixed.Aggregation = "last"
+	hidden, err := p.QueryMonitoring(1, models.MonitoringQuery{Widget: fixed, DeviceIDs: []int64{d2.ID}})
+	if err != nil || len(hidden.Series) != 0 {
+		t.Fatalf("pinned source outside the filter: %+v, %v", hidden, err)
+	}
+	if _, err := p.DB.Exec(`INSERT INTO accounts(id,slug,name,status,created_at,updated_at) VALUES(2,'other','Other','active',?,?)`, now, now); err != nil {
+		t.Fatal(err)
+	}
+	foreign := dashboardDevice(t, p, 2)
+	ignored, err := p.QueryMonitoring(1, models.MonitoringQuery{Widget: saved.Widgets[0], DeviceIDs: []int64{foreign.ID}})
+	if err != nil || len(ignored.Series) != 0 {
+		t.Fatalf("foreign device is not expanded: %+v, %v", ignored, err)
+	}
+	pinned := saved.Widgets[0]
+	pinned.Sources[0].DeviceID = d1.ID
+	if _, err := p.QueryMonitoring(1, models.MonitoringQuery{Widget: pinned}); !errors.Is(err, ErrMonitorInvalid) {
+		t.Fatalf("repeat plus device: %v", err)
+	}
+	tooMany := make([]int64, monitorMaxScopeDevices+1)
+	for i := range tooMany {
+		tooMany[i] = int64(i + 1)
+	}
+	if _, err := p.QueryMonitoring(1, models.MonitoringQuery{Widget: saved.Widgets[0], DeviceIDs: tooMany}); !errors.Is(err, ErrMonitorInvalid) {
+		t.Fatalf("filter cap: %v", err)
+	}
+	if _, err := p.QueryMonitoring(1, models.MonitoringQuery{Widget: saved.Widgets[0], WindowSeconds: 30}); !errors.Is(err, ErrMonitorInvalid) {
+		t.Fatalf("window override: %v", err)
+	}
+}
