@@ -8,6 +8,10 @@ Type=simple
 User=iot-platform
 Group=iot-platform
 WorkingDirectory=/opt/iot-platform
+# The packaged editor listens on loopback. The platform writes its bus
+# credentials to the env file the automation unit reads.
+Environment=NODERED_UPSTREAM=http://127.0.0.1:1880
+Environment=AUTOMATION_ENV_FILE=/opt/iot-platform/etc/automation.env
 EnvironmentFile=-/opt/iot-platform/etc/.env
 ExecStart=/opt/iot-platform/bin/platform
 Restart=on-failure

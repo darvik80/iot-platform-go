@@ -324,7 +324,9 @@ docker exec iot-platform-go ls -l /opt/iot-platform/lib /opt/iot-platform/etc
 
 ---
 
-## Node-RED (опционально)
+## Node-RED (локальный профиль)
+
+Продукт ставится и настраивается пакетом `.deb`, см. [06-automation.md](06-automation.md). Ниже — только локальный профиль Compose.
 
 Сервис `nodered` в `docker-compose.yml`, запускается с `--profile nodered`:
 

@@ -39,7 +39,9 @@ PKG="${STAGE}/iot-platform"
 mkdir -p "${PKG}/DEBIAN"
 mkdir -p "${PKG}/opt/iot-platform/bin"
 mkdir -p "${PKG}/opt/iot-platform/etc/certs"
-mkdir -p "${PKG}/opt/iot-platform/lib"
+mkdir -p "${PKG}/opt/iot-platform/etc/automation/nodes"
+mkdir -p "${PKG}/opt/iot-platform/lib/automation"
+mkdir -p "${PKG}/opt/iot-platform/automation"
 mkdir -p "${PKG}/var/log/iot-platform"
 mkdir -p "${PKG}/etc/logrotate.d"
 mkdir -p "${PKG}/lib/systemd/system"
@@ -53,14 +55,28 @@ install -m 0755 bin/platform "${PKG}/opt/iot-platform/bin/platform"
 # Log rotation
 install -m 0644 "${SCRIPT_DIR}/logrotate" "${PKG}/etc/logrotate.d/iot-platform"
 
-# Systemd unit
+# Automation editor shipped with the package. postinst installs Node-RED
+# into /opt/iot-platform/automation and seeds the user directory once.
+install -m 0644 "${PROJECT_ROOT}/deploy/nodered/settings.js" "${PKG}/opt/iot-platform/etc/automation/settings.js"
+install -m 0644 "${PROJECT_ROOT}/deploy/nodered/editor.css" "${PKG}/opt/iot-platform/etc/automation/editor.css"
+install -m 0644 "${PROJECT_ROOT}/deploy/nodered/flows.json" "${PKG}/opt/iot-platform/etc/automation/flows.json"
+install -m 0644 "${PROJECT_ROOT}/deploy/nodered/package.json" "${PKG}/opt/iot-platform/automation/package.json"
+install -m 0644 "${PROJECT_ROOT}/deploy/nodered/nodes/cogitor.js" "${PKG}/opt/iot-platform/etc/automation/nodes/cogitor.js"
+install -m 0644 "${PROJECT_ROOT}/deploy/nodered/nodes/cogitor.html" "${PKG}/opt/iot-platform/etc/automation/nodes/cogitor.html"
+install -m 0644 "${PROJECT_ROOT}/deploy/nodered/nodes/topics.js" "${PKG}/opt/iot-platform/etc/automation/nodes/topics.js"
+
+# Systemd units
 install -m 0644 "${SCRIPT_DIR}/iot-platform.service" "${PKG}/lib/systemd/system/iot-platform.service"
+install -m 0644 "${SCRIPT_DIR}/iot-platform-automation.service" "${PKG}/lib/systemd/system/iot-platform-automation.service"
 
 # Directory ownership
 chmod 0755 "${PKG}/opt/iot-platform"
 chmod 0755 "${PKG}/opt/iot-platform/etc"
 chmod 0755 "${PKG}/opt/iot-platform/etc/certs"
 chmod 0755 "${PKG}/opt/iot-platform/lib"
+chmod 0755 "${PKG}/opt/iot-platform/lib/automation"
+chmod 0755 "${PKG}/opt/iot-platform/etc/automation"
+chmod 0755 "${PKG}/opt/iot-platform/automation"
 chmod 0755 "${PKG}/var/log/iot-platform"
 
 # ── DEBIAN control files ─────────────────────────────────────────────

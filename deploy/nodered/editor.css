@@ -1,0 +1,41 @@
+/* Sit inside the Cogitor shell: same dark surfaces, no second product title. */
+:root {
+  --red-ui-primary-background: #0f1419;
+  --red-ui-secondary-background: #1c2430;
+  --red-ui-primary-text-color: #e6edf3;
+  --red-ui-secondary-text-color: #8b9bb0;
+  --red-ui-border-color: #2a3544;
+  --red-ui-form-background: #1c2430;
+  --red-ui-form-input-background: #171d25;
+  --red-ui-form-text-color: #e6edf3;
+  --red-ui-form-input-border-color: #2a3544;
+  --red-ui-header-background: #141a22;
+  --red-ui-header-text-color: #e6edf3;
+  --red-ui-header-button-background: transparent;
+  --red-ui-header-button-color: #e6edf3;
+  --red-ui-tab-background: #1c2430;
+  --red-ui-tab-text-color: #8b9bb0;
+  --red-ui-tab-active-background: #0f1419;
+  --red-ui-tab-active-text-color: #e6edf3;
+  --red-ui-tab-hover-background: #171d25;
+  --red-ui-palette-header-background: #141a22;
+  --red-ui-sidebar-background: #1c2430;
+  --red-ui-deploy-background: #3d9cf0;
+  --red-ui-deploy-text-color: #fff;
+}
+
+html, body, #red-ui-editor, #red-ui-main-container {
+  background: #0f1419;
+  color: #e6edf3;
+}
+
+#red-ui-header {
+  background: #141a22 !important;
+  border-bottom: 1px solid #2a3544 !important;
+  box-shadow: none !important;
+}
+
+.red-ui-header-logo,
+#red-ui-header .red-ui-header-logo {
+  display: none !important;
+}

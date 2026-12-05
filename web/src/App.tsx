@@ -29,6 +29,7 @@ function lazy<T extends ComponentType<object>>(load: () => Promise<{ default: T 
 
 const OverviewPage = lazy(() => import('./pages/OverviewPage').then((m) => ({ default: m.OverviewPage })));
 const MonitoringPage = lazy(() => import('./pages/MonitoringPage').then((m) => ({ default: m.MonitoringPage })));
+const AutomationPage = lazy(() => import('./pages/AutomationPage').then((m) => ({ default: m.AutomationPage })));
 const DeviceGroupsPage = lazy(() => import('./pages/DeviceGroupsPage').then((m) => ({ default: m.DeviceGroupsPage })));
 const TransportPage = lazy(() => import('./pages/TransportPage').then((m) => ({ default: m.TransportPage })));
 const DevicesPage = lazy(() => import('./pages/DevicesPage').then((m) => ({ default: m.DevicesPage })));
@@ -73,6 +74,7 @@ export default function App() {
         >
           <Route path="/" element={<OverviewPage />} />
           <Route path="/monitoring" element={<MonitoringPage />} />
+          <Route path="/automation" element={<AutomationPage />} />
           <Route path="/device-groups" element={<DeviceGroupsPage />} />
           <Route path="/transport" element={<TransportPage />} />
           {/* Old per-protocol pages now live as tabs of /transport; keep the links working. */}

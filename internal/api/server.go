@@ -156,6 +156,7 @@ func (s *Server) Router() http.Handler {
 				r.Get("/mqtt", s.mqttStatus)
 				r.Post("/mqtt/tls/regenerate", s.requirePlatformAdmin(s.regenerateMQTTTLS))
 				r.Get("/coap", s.coapStatus)
+				r.Get("/automation", s.automation)
 				s.monitoringRoutes(r)
 				s.deviceGroupRoutes(r)
 
@@ -271,6 +272,8 @@ func (s *Server) Router() http.Handler {
 		r.Handle("/mcp", mcpHandler)
 		r.Handle("/mcp/*", mcpHandler)
 	})
+
+	s.mountEditor(r)
 
 	if s.SpaFS != nil {
 		r.Handle("/*", spaHandler(s.SpaFS))
@@ -1168,10 +1171,49 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (s *Server) mountEditor(r chi.Router) {
+	if s.Plat == nil {
+		return
+	}
+	upstream := strings.TrimSpace(s.Plat.Cfg.Automation.Upstream)
+	if upstream == "" {
+		return
+	}
+	handler := editorProxy(upstream, s.Plat.Cfg.Auth.JWTSecret)
+	r.Handle("/automation/ui", handler)
+	r.Handle("/automation/ui/*", handler)
+	r.Handle("/automation/hooks", handler)
+	r.Handle("/automation/hooks/*", handler)
+}
+
+func (s *Server) automation(w http.ResponseWriter, r *http.Request) {
+	upstream := ""
+	if s.Plat != nil {
+		upstream = strings.TrimSpace(s.Plat.Cfg.Automation.Upstream)
+	}
+	ready := upstream != "" && editorReady(upstream)
+	if upstream != "" && s.Plat != nil && accountFrom(r.Context()) > 0 {
+		http.SetCookie(w, &http.Cookie{
+			Name:     editorCookieName,
+			Value:    editorCookieValue(s.Plat.Cfg.Auth.JWTSecret, accountFrom(r.Context()), time.Now().Add(8*time.Hour)),
+			Path:     "/automation/",
+			HttpOnly: true,
+			SameSite: http.SameSiteLaxMode,
+			Secure:   r.TLS != nil,
+			MaxAge:   8 * 3600,
+		})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"enabled": upstream != "", "ready": ready})
+}
+
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("X-Frame-Options", "DENY")
+		frame := "DENY"
+		if strings.HasPrefix(r.URL.Path, "/automation/ui") || strings.HasPrefix(r.URL.Path, "/automation/hooks") {
+			frame = "SAMEORIGIN"
+		}
+		w.Header().Set("X-Frame-Options", frame)
 		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		if r.TLS != nil {
 			w.Header().Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")

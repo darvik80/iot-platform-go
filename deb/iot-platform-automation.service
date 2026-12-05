@@ -1,0 +1,31 @@
+[Unit]
+Description=IoT Platform automation editor
+After=network-online.target iot-platform.service
+Wants=iot-platform.service
+
+[Service]
+Type=simple
+User=iot-platform
+Group=iot-platform
+WorkingDirectory=/opt/iot-platform/lib/automation
+Environment=NODE_PATH=/opt/iot-platform/automation/node_modules
+Environment=NODERED_UI_HOST=127.0.0.1
+Environment=NODERED_EDITOR_CSS=/opt/iot-platform/lib/automation/editor.css
+EnvironmentFile=-/opt/iot-platform/etc/automation.env
+# The platform writes the bus password after the account exists.
+ExecStartPre=/bin/sh -c 'i=0; while [ "$$i" -lt 60 ]; do if grep -q "^IOT_MQTT_PASS=." /opt/iot-platform/etc/automation.env 2>/dev/null; then exit 0; fi; i=$$((i+1)); sleep 1; done; echo "automation credentials were not written" >&2; exit 1'
+ExecStart=/usr/bin/node /opt/iot-platform/automation/node_modules/node-red/red.js --userDir /opt/iot-platform/lib/automation --settings /opt/iot-platform/etc/automation/settings.js
+Restart=on-failure
+RestartSec=5
+StandardOutput=append:/var/log/iot-platform/automation.log
+StandardError=append:/var/log/iot-platform/automation.log
+SyslogIdentifier=iot-platform-automation
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/iot-platform/lib/automation /var/log/iot-platform
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

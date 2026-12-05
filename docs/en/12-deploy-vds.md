@@ -311,10 +311,11 @@ sudo dpkg -i dist/iot-platform_<version>_amd64.deb
 | System user / group | `iot-platform` (created by `preinst`, home `/opt/iot-platform`, no login shell) |
 | Config | `/opt/iot-platform/etc/config.yml` (placeholder on fresh install; written by the setup wizard), optional `/opt/iot-platform/etc/.env`, certs in `/opt/iot-platform/etc/certs/` |
 | Data | `/opt/iot-platform/lib` (default SQLite file `/opt/iot-platform/lib/platform.db`, firmware in `lib/firmware`) |
-| Logs | `/var/log/iot-platform/platform.log` (rotated by `/etc/logrotate.d/iot-platform`) |
+| Logs | `/var/log/iot-platform/platform.log` and `automation.log` (rotated by `/etc/logrotate.d/iot-platform`) |
 | systemd unit | `/lib/systemd/system/iot-platform.service` (source: `deb/iot-platform.service`) |
+| Automation editor | `/opt/iot-platform/automation` (Node-RED 4.0.9, installed by `postinst` via npm), settings in `/opt/iot-platform/etc/automation`, data in `/opt/iot-platform/lib/automation`, unit `iot-platform-automation.service` |
 
-The unit runs as `iot-platform` with `WorkingDirectory=/opt/iot-platform`, `EnvironmentFile=/opt/iot-platform/etc/.env` (optional) and `ProtectSystem=strict` with `ReadWritePaths=/opt/iot-platform/etc /opt/iot-platform/lib /var/log/iot-platform`. `postinst` enables and (re)starts the service and prints the wizard URL `http://<host>:8080`. Because `/opt/iot-platform/etc` is writable, the wizard persists its result to `/opt/iot-platform/etc/config.yml`; upgrades keep that file. The same setup-wizard security caveats apply — finish it before exposing port 8080.
+The package depends on `nodejs` (>= 18) and `npm`. The platform unit runs as `iot-platform` with `WorkingDirectory=/opt/iot-platform`, `Environment=NODERED_UPSTREAM=http://127.0.0.1:1880`, `Environment=AUTOMATION_ENV_FILE=/opt/iot-platform/etc/automation.env`, optional `EnvironmentFile=/opt/iot-platform/etc/.env` and `ProtectSystem=strict` with `ReadWritePaths=/opt/iot-platform/etc /opt/iot-platform/lib /var/log/iot-platform`. `postinst` enables and (re)starts both services and prints the wizard URL `http://<host>:8080`. After the wizard the platform writes the bus credentials to `automation.env`, and the editor unit starts. Because `/opt/iot-platform/etc` is writable, the wizard persists its result to `/opt/iot-platform/etc/config.yml`; upgrades keep that file. The same setup-wizard security caveats apply — finish it before exposing port 8080.
 
 ---
 

@@ -1,0 +1,139 @@
+<script type="text/html" data-template-name="iot-bus">
+  <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> Name</label><input type="text" id="node-input-name"></div>
+  <div class="form-tips">The broker, plugin user and account come from MQTT_BROKER_HOST, IOT_MQTT_USER, IOT_MQTT_PASS and ACCOUNT_SLUG. Device tokens are not used.</div>
+</script>
+<script type="text/html" data-help-name="iot-bus">
+  <p>Shared connection to this account's rules bus. Subscribe with <b>iot event</b>. Publish with <b>iot rpc</b>, <b>iot desired</b> or <b>iot ota</b>.</p>
+</script>
+<script type="text/javascript">
+  RED.nodes.registerType('iot-bus', {
+    category: 'config',
+    defaults: { name: { value: 'Cogitor bus' } },
+    label: function () { return this.name || 'Cogitor bus'; },
+  });
+</script>
+
+<script type="text/html" data-template-name="iot-event">
+  <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> Name</label><input type="text" id="node-input-name"></div>
+  <div class="form-row"><label for="node-input-bus"><i class="fa fa-globe"></i> Bus</label><input type="text" id="node-input-bus"></div>
+  <div class="form-row"><label for="node-input-product">Product</label><input type="text" id="node-input-product" placeholder="+"></div>
+  <div class="form-row"><label for="node-input-device">Device</label><input type="text" id="node-input-device" placeholder="+"></div>
+  <div class="form-row"><label for="node-input-kind">Kind</label>
+    <select id="node-input-kind">
+      <option value="telemetry">telemetry</option>
+      <option value="status">status</option>
+      <option value="event">event</option>
+      <option value="attributes/reported">attributes/reported</option>
+      <option value="attributes/desired">attributes/desired</option>
+      <option value="rpc/result">rpc/result</option>
+      <option value="ota">ota</option>
+      <option value="log">log</option>
+    </select>
+  </div>
+</script>
+<script type="text/html" data-help-name="iot-event">
+  <p>Emits messages from <code>platform/v1/events/{account}/{product}/{device}/{kind}</code>. <code>+</code> matches every product or device in this account.</p>
+</script>
+<script type="text/javascript">
+  RED.nodes.registerType('iot-event', {
+    category: 'Cogitor',
+    color: '#3d9cf0',
+    defaults: {
+      name: { value: '' },
+      bus: { value: '', type: 'iot-bus', required: true },
+      product: { value: '+' },
+      device: { value: '+' },
+      kind: { value: 'telemetry' },
+    },
+    inputs: 0,
+    outputs: 1,
+    icon: 'bridge.svg',
+    align: 'left',
+    label: function () { return this.name || this.kind || 'event'; },
+  });
+</script>
+
+<script type="text/html" data-template-name="iot-rpc">
+  <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> Name</label><input type="text" id="node-input-name"></div>
+  <div class="form-row"><label for="node-input-bus"><i class="fa fa-globe"></i> Bus</label><input type="text" id="node-input-bus"></div>
+  <div class="form-row"><label for="node-input-product">Product</label><input type="text" id="node-input-product"></div>
+  <div class="form-row"><label for="node-input-device">Device</label><input type="text" id="node-input-device"></div>
+  <div class="form-row"><label for="node-input-method">Method</label><input type="text" id="node-input-method" placeholder="reboot"></div>
+  <div class="form-row"><label for="node-input-timeout_ms">Timeout ms</label><input type="number" id="node-input-timeout_ms"></div>
+</script>
+<script type="text/html" data-help-name="iot-rpc">
+  <p>Calls a device method. <code>msg.payload</code> is the params object. <code>msg.method</code> overrides the method set on the node.</p>
+</script>
+<script type="text/javascript">
+  RED.nodes.registerType('iot-rpc', {
+    category: 'Cogitor',
+    color: '#e6a23c',
+    defaults: {
+      name: { value: '' },
+      bus: { value: '', type: 'iot-bus', required: true },
+      product: { value: '' },
+      device: { value: '' },
+      method: { value: '' },
+      timeout_ms: { value: 30000 },
+    },
+    inputs: 1,
+    outputs: 1,
+    icon: 'bridge.svg',
+    align: 'right',
+    label: function () { return this.name || this.method || 'rpc'; },
+  });
+</script>
+
+<script type="text/html" data-template-name="iot-desired">
+  <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> Name</label><input type="text" id="node-input-name"></div>
+  <div class="form-row"><label for="node-input-bus"><i class="fa fa-globe"></i> Bus</label><input type="text" id="node-input-bus"></div>
+  <div class="form-row"><label for="node-input-product">Product</label><input type="text" id="node-input-product"></div>
+  <div class="form-row"><label for="node-input-device">Device</label><input type="text" id="node-input-device"></div>
+</script>
+<script type="text/html" data-help-name="iot-desired">
+  <p>Sets desired attributes. <code>msg.payload</code> is the attribute object, for example <code>{ "led": true }</code>.</p>
+</script>
+<script type="text/javascript">
+  RED.nodes.registerType('iot-desired', {
+    category: 'Cogitor',
+    color: '#3ecf8e',
+    defaults: {
+      name: { value: '' },
+      bus: { value: '', type: 'iot-bus', required: true },
+      product: { value: '' },
+      device: { value: '' },
+    },
+    inputs: 1,
+    outputs: 1,
+    icon: 'bridge.svg',
+    align: 'right',
+    label: function () { return this.name || 'desired'; },
+  });
+</script>
+
+<script type="text/html" data-template-name="iot-ota">
+  <div class="form-row"><label for="node-input-name"><i class="fa fa-tag"></i> Name</label><input type="text" id="node-input-name"></div>
+  <div class="form-row"><label for="node-input-bus"><i class="fa fa-globe"></i> Bus</label><input type="text" id="node-input-bus"></div>
+  <div class="form-row"><label for="node-input-product">Product</label><input type="text" id="node-input-product"></div>
+  <div class="form-row"><label for="node-input-device">Device</label><input type="text" id="node-input-device"></div>
+</script>
+<script type="text/html" data-help-name="iot-ota">
+  <p>Starts an OTA job. <code>msg.payload</code> is <code>{ "firmware_id": 1 }</code>.</p>
+</script>
+<script type="text/javascript">
+  RED.nodes.registerType('iot-ota', {
+    category: 'Cogitor',
+    color: '#b69cff',
+    defaults: {
+      name: { value: '' },
+      bus: { value: '', type: 'iot-bus', required: true },
+      product: { value: '' },
+      device: { value: '' },
+    },
+    inputs: 1,
+    outputs: 1,
+    icon: 'bridge.svg',
+    align: 'right',
+    label: function () { return this.name || 'ota'; },
+  });
+</script>

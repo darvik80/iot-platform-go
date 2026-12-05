@@ -331,10 +331,11 @@ sudo dpkg -i dist/iot-platform_<version>_amd64.deb
 | Системный пользователь / группа | `iot-platform` (создаётся в `preinst`, home `/opt/iot-platform`, без login shell) |
 | Конфиг | `/opt/iot-platform/etc/config.yml` (заготовка при первой установке; записывается мастером настройки), необязательный `/opt/iot-platform/etc/.env`, сертификаты в `/opt/iot-platform/etc/certs/` |
 | Данные | `/opt/iot-platform/lib` (файл SQLite по умолчанию `/opt/iot-platform/lib/platform.db`, прошивки в `lib/firmware`) |
-| Логи | `/var/log/iot-platform/platform.log` (ротация через `/etc/logrotate.d/iot-platform`) |
+| Логи | `/var/log/iot-platform/platform.log` и `automation.log` (ротация через `/etc/logrotate.d/iot-platform`) |
 | systemd-юнит | `/lib/systemd/system/iot-platform.service` (исходник: `deb/iot-platform.service`) |
+| Редактор автоматизации | `/opt/iot-platform/automation` (Node-RED 4.0.9, `postinst` ставит через npm), настройки в `/opt/iot-platform/etc/automation`, данные в `/opt/iot-platform/lib/automation`, юнит `iot-platform-automation.service` |
 
-Юнит запускается от `iot-platform` с `WorkingDirectory=/opt/iot-platform`, `EnvironmentFile=/opt/iot-platform/etc/.env` (необязательный) и `ProtectSystem=strict` с `ReadWritePaths=/opt/iot-platform/etc /opt/iot-platform/lib /var/log/iot-platform`. `postinst` включает и (пере)запускает сервис и печатает адрес мастера `http://<host>:8080`. Так как `/opt/iot-platform/etc` доступен на запись, мастер сохраняет результат в `/opt/iot-platform/etc/config.yml`; при обновлении файл сохраняется. Предупреждения безопасности мастера действуют и здесь — завершите его до открытия порта 8080 наружу.
+Пакет зависит от `nodejs` (>= 18) и `npm`. Юнит платформы запускается от `iot-platform` с `WorkingDirectory=/opt/iot-platform`, `Environment=NODERED_UPSTREAM=http://127.0.0.1:1880`, `Environment=AUTOMATION_ENV_FILE=/opt/iot-platform/etc/automation.env`, необязательным `EnvironmentFile=/opt/iot-platform/etc/.env` и `ProtectSystem=strict` с `ReadWritePaths=/opt/iot-platform/etc /opt/iot-platform/lib /var/log/iot-platform`. `postinst` включает и (пере)запускает оба сервиса и печатает адрес мастера `http://<host>:8080`. После мастера платформа записывает креды шины в `automation.env`, и юнит редактора стартует. Так как `/opt/iot-platform/etc` доступен на запись, мастер сохраняет результат в `/opt/iot-platform/etc/config.yml`; при обновлении файл сохраняется. Предупреждения безопасности мастера действуют и здесь — завершите его до открытия порта 8080 наружу.
 
 ---
 

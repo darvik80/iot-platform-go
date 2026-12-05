@@ -3,7 +3,7 @@ Version: 0.0.0
 Section: net
 Priority: optional
 Architecture: amd64
-Depends: systemd
+Depends: systemd, nodejs (>= 18), npm
 Maintainer: Cogitor IoT <admin@cogitor.local>
 Homepage: https://cogitor.dev
 Description: IoT Platform (Go)

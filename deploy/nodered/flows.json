@@ -2,75 +2,43 @@
   {
     "id": "cogitor-tab",
     "type": "tab",
-    "label": "Cogitor example",
+    "label": "Cogitor",
     "disabled": false,
-    "info": "Example: telemetry threshold → desired attribute / RPC"
+    "info": "Telemetry already arrives on the Cogitor bus. iot event, iot rpc, iot desired and iot ota use the external-plugin credentials from the environment."
   },
   {
-    "id": "in-status",
-    "type": "mqtt in",
+    "id": "cogitor-bus",
+    "type": "iot-bus",
+    "name": "Cogitor bus"
+  },
+  {
+    "id": "cogitor-telemetry",
+    "type": "iot-event",
     "z": "cogitor-tab",
-    "name": "status events",
-    "topic": "platform/v1/events/__ACCOUNT_SLUG__/+/+/status",
-    "qos": "0",
-    "datatype": "json",
-    "broker": "03d757098240948d",
-    "nl": false,
-    "rap": false,
-    "inputs": 0,
-    "x": 290,
-    "y": 240,
-    "wires": [
-      [
-        "556d58086fe9d8af"
-      ]
-    ]
+    "name": "telemetry",
+    "bus": "cogitor-bus",
+    "product": "+",
+    "device": "+",
+    "kind": "telemetry",
+    "x": 230,
+    "y": 160,
+    "wires": [["cogitor-debug"]]
   },
   {
-    "id": "556d58086fe9d8af",
+    "id": "cogitor-debug",
     "type": "debug",
     "z": "cogitor-tab",
-    "name": "debug 1",
+    "name": "telemetry",
     "active": true,
     "tosidebar": true,
     "console": false,
     "tostatus": false,
-    "complete": "false",
+    "complete": "payload",
+    "targetType": "msg",
     "statusVal": "",
     "statusType": "auto",
     "x": 450,
-    "y": 240,
+    "y": 160,
     "wires": []
-  },
-  {
-    "id": "03d757098240948d",
-    "type": "mqtt-broker",
-    "name": "cogitor-mqtt",
-    "broker": "__MQTT_BROKER__",
-    "port": 1883,
-    "clientid": "",
-    "autoConnect": true,
-    "usetls": false,
-    "protocolVersion": 4,
-    "keepalive": 60,
-    "cleansession": true,
-    "autoUnsubscribe": true,
-    "birthTopic": "",
-    "birthQos": "0",
-    "birthRetain": "false",
-    "birthPayload": "",
-    "birthMsg": {},
-    "closeTopic": "",
-    "closeQos": "0",
-    "closeRetain": "false",
-    "closePayload": "",
-    "closeMsg": {},
-    "willTopic": "",
-    "willQos": "0",
-    "willRetain": "false",
-    "willPayload": "",
-    "willMsg": {},
-    "userProps": "",
-    "sessionExpiry": ""
   }
 ]
