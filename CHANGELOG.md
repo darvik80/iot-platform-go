@@ -2,7 +2,7 @@
 
 All notable changes to Cogitor IoT Platform are documented in this file.
 
-## [1.12.0] - 2026-12-03
+## [1.12.0] - 2026-12-06
 
 ### Added
 - **CoAP transport**: embedded CoAP server on UDP (`COAP_ADDR`, default `:5683`) and DTLS PSK (`COAP_DTLS_ADDR`, default `:5684`), with JSON and CBOR payloads. Devices post telemetry, attributes, events, logs, status, NTP and RPC replies; downlinks are pushed with Observe (RFC 7641) or fetched by polling for sleepy devices. Configuration: `COAP_ENABLED`, `COAP_IDLE_TIMEOUT_SEC`, `COAP_PUBLIC_PORT`, `COAP_DTLS_PUBLIC_PORT`. See [CoAP protocol](docs/en/18-coap.md).
@@ -13,15 +13,15 @@ All notable changes to Cogitor IoT Platform are documented in this file.
 - **Audit log**: `from`/`to` range, free-text search (`q`), "load more" and CSV export of loaded rows. `GET /api/v1/audit-log` accepts `offset`, `user_id`, `from`, `to`, `q` and returns `X-Total-Count`.
 - **Failed sign-in auditing**: `login_failed` and `login_blocked` entries in the audit log. Passwords are never stored.
 - **Light theme**: switch between Dark, Light and Auto (system) in the user menu, or toggle Dark/Light from the top bar. Preference is persisted in `localStorage` without flash on reload.
-- **Docs**: CoAP connection section and Transport monitoring in the in-app documentation; CoAP diagnostics in the README; refreshed architecture diagram and dashboard screenshots.
-- **Applets tab**: shown on the device page when the device reports `features: ["applets"]`. Lists applets with state, RAM and references; start, stop, restart and remove; details with manifest metadata, autostart and editable properties (`applet-config` `set`). Install and update of `.app` and `.json` files over RPC in 192-byte chunks, with progress and cancel. Operator console (`cmd`) with allowed commands only. Read-only when the device is offline or the role is viewer.
+- **Docs**: CoAP connection section, Transport monitoring and Applets in the in-app documentation; CoAP diagnostics and Applets in the README; refreshed architecture diagram and dashboard screenshots (including Applets list and console).
+- **Applets tab**: shown when the device reports `features: ["applets"]`. Unified **List / Console / Install** chrome for ESP32 and STM32 (embed-framework). List shows state, RAM and references with start, stop, restart and remove; Details edits nested `manifest.properties` (objects/arrays via PluginForm) and autostart (`applet-config` `set`); Lua source editor when `manifest.ui` has panel `editor` or `lang=lua` (`source-put` / `source-get`, ≤ 16 KiB, 192-byte chunks). Install and update of `.app` / `.json` over RPC with progress and cancel. Operator console (`cmd`) accepts wire `data.text` / `data.reply` and state aliases (`running`/`stopped`, `enabled`/`disabled`). Embed devices also expose transport switch, create/destroy for builtins, and kind/language; config writes are capped (STM32 127 B, embed 2 KiB). Read-only when offline or the role is viewer.
 - **Per-component log files**: `LOG_DIR` writes `web.log` (HTTP access), `mqtt.log` (broker) and `platform.log` (everything else) next to stdout. Each file rotates at 50 MiB and keeps 5 backups.
 - **Device groups**: the page lists member devices for each group, and product and tag groups resolve their members.
 - **Mobile tables**: data tables render as cards below 768 px, with each cell labelled by its column header.
 - **DTLS PSK per device**: opt-in `dtls_psk` on device create and token rotation issues a separate 32-byte PSK (64 hex characters), returned in the credentials. Devices without it keep the token-derived key, so existing STM32 firmware is unaffected. Migration `010_dtls_psk.sql`.
-- **Applets on embed-framework devices**: the Applets tab detects the firmware family. Embed devices show transport (switch between active and available transports), create and destroy for builtin applets, and the kind and language of each applet. Config writes are limited to 2 KB.
 
 ### Changed
+- **Automation**: the packaged / embedded Node-RED editor is removed from the platform shell. Use an external Node-RED (or other plugin) over the MQTT rules bus with **Settings → External plugins** credentials (`extplg_…`). Optional Compose profile `nodered` remains for a sidecar.
 - **CoAP presence**: `COAP_IDLE_TIMEOUT_SEC` default is now `180` (was `120`). An Observe registration no longer keeps a silent device online. The device goes `offline` after 180 seconds without any message from it.
 - **Navigation**: sidebar items are grouped under visual section headings with icons (`Devices`, `Monitoring`, `Administration`); `Docs` moved to the top bar next to the theme toggle and user menu; page-header docs links were removed for consistency.
 - **Account page**: `Users` is merged into **Account** (`/settings/account`) with `Members`, `Invitations` and `Integrations` tabs, account info shown as summary cards above the tabs, `/users` redirecting to `/settings/account?tab=members`, and a direct Account link in the top-right user menu.
@@ -34,6 +34,7 @@ All notable changes to Cogitor IoT Platform are documented in this file.
 - **Events**: the `Type / module` column is labelled `Module`.
 - **Device page**: the `Metrics+` tab is removed. Monitoring dashboards cover the same data; the `/devices/{id}/dashboard` API is unchanged.
 - **Product page**: the `Reset to ESP presets` button is renamed `Reset to Presets`.
+- **Monitoring**: tag-scoped series expand through indexed `device_tags` with hard expansion caps so widgets keep a stable color per series.
 
 ### Security
 - **MQTT device ACL**: short-topic style devices are limited to their own topics; the ACL is narrower than in 1.11.0.
