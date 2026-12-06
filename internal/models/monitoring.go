@@ -6,18 +6,30 @@ type MetricSource struct {
 	Label    string `json:"label"`
 	Color    string `json:"color"`
 	Scope    *Scope `json:"scope,omitempty"`
+	// Repeat "device" means the metric follows the dashboard device filter
+	// instead of a pinned device. DeviceID is then 0.
+	Repeat string `json:"repeat,omitempty"`
+}
+
+type WidgetThreshold struct {
+	Value float64 `json:"value"`
+	Color string  `json:"color"`
 }
 
 type MonitoringWidget struct {
-	ID            string         `json:"id"`
-	Title         string         `json:"title"`
-	Type          string         `json:"type"`
-	Sources       []MetricSource `json:"sources"`
-	WindowSeconds int            `json:"window_seconds"`
-	Aggregation   string         `json:"aggregation"`
-	Width         int            `json:"width"`
-	Min           float64        `json:"min"`
-	Max           float64        `json:"max"`
+	ID            string            `json:"id"`
+	Title         string            `json:"title"`
+	Type          string            `json:"type"`
+	Sources       []MetricSource    `json:"sources"`
+	WindowSeconds int               `json:"window_seconds"`
+	Aggregation   string            `json:"aggregation"`
+	Width         int               `json:"width"`
+	Min           float64           `json:"min"`
+	Max           float64           `json:"max"`
+	Unit          string            `json:"unit,omitempty"`
+	Decimals      *int              `json:"decimals,omitempty"`
+	Thresholds    []WidgetThreshold `json:"thresholds,omitempty"`
+	Section       string            `json:"section,omitempty"`
 }
 
 type MonitoringDashboard struct {
@@ -38,6 +50,11 @@ type MonitoringQuery struct {
 	Widget MonitoringWidget `json:"widget"`
 	From   int64            `json:"from"`
 	To     int64            `json:"to"`
+	// DeviceIDs is the dashboard device filter. Empty means no extra filter
+	// for pinned sources, and every account device (up to the cap) for repeat sources.
+	DeviceIDs []int64 `json:"device_ids,omitempty"`
+	// WindowSeconds, when set, overrides the widget window for this query only.
+	WindowSeconds int `json:"window_seconds,omitempty"`
 }
 
 type MonitoringPoint struct {

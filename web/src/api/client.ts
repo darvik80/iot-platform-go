@@ -26,7 +26,7 @@ export function setToken(token: string) {
   else localStorage.removeItem('token');
 }
 
-export async function api<T = unknown>(path: string, opts: RequestInit = {}): Promise<T> {
+async function request(path: string, opts: RequestInit): Promise<Response> {
   const headers = new Headers(opts.headers || {});
   if (!headers.has('Content-Type') && opts.body && !(opts.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
@@ -40,8 +40,29 @@ export async function api<T = unknown>(path: string, opts: RequestInit = {}): Pr
     notifyUnauthorized();
     throw new Error('unauthorized');
   }
+  return res;
+}
+
+export async function api<T = unknown>(path: string, opts: RequestInit = {}): Promise<T> {
+  const res = await request(path, opts);
   if (res.status === 204) return null as T;
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error((data as { error?: string }).error || res.statusText);
   return data as T;
+}
+
+export interface Page<T> {
+  items: T[];
+  // Total number of matching rows, from the X-Total-Count header.
+  total: number;
+}
+
+// apiList is api() for endpoints that page: it also returns the total count.
+export async function apiList<T>(path: string, opts: RequestInit = {}): Promise<Page<T>> {
+  const res = await request(path, opts);
+  const data = await res.json().catch(() => ([]));
+  if (!res.ok) throw new Error((data as { error?: string }).error || res.statusText);
+  const total = Number(res.headers.get('X-Total-Count'));
+  const items = Array.isArray(data) ? (data as T[]) : [];
+  return { items, total: Number.isFinite(total) && res.headers.has('X-Total-Count') ? total : items.length };
 }

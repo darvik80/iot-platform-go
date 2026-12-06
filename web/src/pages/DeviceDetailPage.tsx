@@ -10,18 +10,21 @@ import { MetricCards } from '../components/MetricCards';
 import { RpcConsole } from '../components/RpcConsole';
 import { SeverityBadge, StatusBadge } from '../components/StatusBadge';
 import { DevicePlugins } from '../components/DevicePlugins';
+import { DeviceApplets } from '../components/DeviceApplets';
 import { errorMsg, useToast } from '../components/Toast';
 import { formatOtaProgress } from '../utils/format';
 import { useT } from '../i18n/I18nContext';
-import type { DeviceCredentials, DeviceDetail, Firmware, OTAJob, DashboardPanel, DashboardResponse } from '../types';
+import { useAuth } from '../auth/AuthContext';
+import type { DeviceCredentials, DeviceDetail, Firmware, OTAJob } from '../types';
 
-type DetailTab = 'overview' | 'metrics';
+type DetailTab = 'overview' | 'applets';
 
 export function DeviceDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const toast = useToast();
   const t = useT();
+  const { activeMembership, settings } = useAuth();
   const [detail, setDetail] = useState<DeviceDetail | null>(null);
   const [creds, setCreds] = useState<DeviceCredentials | null>(null);
   const [error, setError] = useState('');
@@ -30,9 +33,8 @@ export function DeviceDetailPage() {
   const [otaFw, setOtaFw] = useState('');
   const [otaBusy, setOtaBusy] = useState(false);
   const [tab, setTab] = useState<DetailTab>('overview');
-  const [dashboard, setDashboard] = useState<DashboardPanel[] | null>(null);
-  const [dashLoading, setDashLoading] = useState(false);
   const [confirmAction, setConfirmAction] = useState<'rotateToken' | 'deleteDevice' | null>(null);
+  const [rotateDtlsPsk, setRotateDtlsPsk] = useState(false);
   const [editingTags, setEditingTags] = useState(false);
   const [newTag, setNewTag] = useState('');
 
@@ -57,25 +59,6 @@ export function DeviceDetailPage() {
       setError(e instanceof Error ? e.message : String(e));
     }
   }, [id]);
-
-  const loadDashboard = useCallback(async () => {
-    if (!id) return;
-    setDashLoading(true);
-    try {
-      const resp = await api<DashboardResponse>(`/devices/${id}/dashboard`);
-      setDashboard(resp.panels);
-    } catch {
-      setDashboard([]);
-    } finally {
-      setDashLoading(false);
-    }
-  }, [id]);
-
-  useEffect(() => {
-    if (tab === 'metrics' && dashboard === null && !dashLoading) {
-      void loadDashboard();
-    }
-  }, [tab, dashboard, dashLoading, loadDashboard]);
 
   useEffect(() => {
     void load();
@@ -116,6 +99,11 @@ export function DeviceDetailPage() {
   const c = detail.connection;
   const connDialect = dialectOf(c.topic_style);
   const devDialect = dialectOf(d.topic_style);
+  // Applets tab appears only when the device reports the "applets" feature (spec §2).
+  const features = detail.reported?.features;
+  const appletsSupported = Array.isArray(features) && features.includes('applets');
+  const canWrite = activeMembership?.role === 'admin' || activeMembership?.role === 'operator';
+  const currentTab: DetailTab = tab === 'applets' && !appletsSupported ? 'overview' : tab;
 
   return (
     <div>
@@ -165,60 +153,87 @@ export function DeviceDetailPage() {
       {/* Tab navigation */}
       <ul className="nav nav-tabs mb-3">
         <li className="nav-item">
-          <button className={`nav-link${tab === 'overview' ? ' active' : ''}`} onClick={() => setTab('overview')}>
+          <button className={`nav-link${currentTab === 'overview' ? ' active' : ''}`} onClick={() => setTab('overview')}>
             {t('device.overview')}
           </button>
         </li>
-        <li className="nav-item">
-          <button className={`nav-link${tab === 'metrics' ? ' active' : ''}`} onClick={() => { setTab('metrics'); }}>
-            {t('device.metricsPlus')}
-          </button>
-        </li>
+        {appletsSupported && (
+          <li className="nav-item">
+            <button className={`nav-link${currentTab === 'applets' ? ' active' : ''}`} onClick={() => setTab('applets')}>
+              {t('device.applets')}
+            </button>
+          </li>
+        )}
       </ul>
 
-      {tab === 'overview' && (<>
+      {currentTab === 'applets' && (
+        <DeviceApplets
+          deviceId={d.id}
+          online={d.status === 'online'}
+          reported={detail.reported ?? undefined}
+          lastSeenAt={d.last_seen_at}
+          canWrite={canWrite}
+        />
+      )}
+
+      {currentTab === 'overview' && (<>
       <div className="row g-3">
         <div className="col-lg-6">
           <div className="panel">
             <h2 className="h6 text-uppercase muted">{t('device.connection')}</h2>
-            <div className="mono small">
-              {c.client_id ? <div>client_id: {c.client_id}</div> : null}
-              <div>
-                username:{' '}
-                {connDialect.credential === 'token'
-                  ? `${c.token_prefix}… (${t('devices.usernameToken')})`
-                  : c.username || c.client_id}
-              </div>
-              <div>
-                broker: {c.broker_host}:{c.broker_port}
-              </div>
-              {c.broker_ws_url ? (
-                <div>
-                  websocket: {c.broker_ws_url}
-                </div>
-              ) : null}
-              <div>topics: {t(connDialect.topicsKey)}</div>
-              {connDialect.credential === 'native' && (
-                <div>token_prefix: {c.token_prefix}…</div>
-              )}
-              <div>
-                mqtt session:{' '}
-                {c.mqtt_session ? (
-                  <span style={{ color: 'var(--ok)' }}>
-                    connected from {c.mqtt_session.remote || '?'}
-                    {c.mqtt_session.subscriptions?.length ? ` · ${c.mqtt_session.subscriptions.join(', ')}` : ''}
-                  </span>
-                ) : (
-                  <span className="muted">not connected</span>
-                )}
-              </div>
-              <div className="muted">{c.note}</div>
+            <div className="table-responsive">
+            <table className="table table-sm table-borderless mb-0 small">
+              <tbody>
+                <tr>
+                  <td className="muted text-nowrap ps-0" style={{ width: 92 }}>Session</td>
+                  <td className="pe-0">
+                    {!c.mqtt_session && !c.coap_session && <span className="muted">not connected</span>}
+                    {c.mqtt_session && (
+                      <div className="d-flex flex-wrap align-items-center gap-2">
+                        <span className="badge badge-online">MQTT</span>
+                        <span className="mono">{c.mqtt_session.remote || '?'}</span>
+                        {c.mqtt_session.subscriptions?.length ? (
+                          <span className="muted mono text-truncate" style={{ maxWidth: 220 }} title={c.mqtt_session.subscriptions.join(', ')}>
+                            {c.mqtt_session.subscriptions.join(', ')}
+                          </span>
+                        ) : null}
+                      </div>
+                    )}
+                    {c.coap_session && (
+                      <div className="d-flex flex-wrap align-items-center gap-2 mt-1">
+                        <span className="badge badge-online">CoAP</span>
+                        <span className="mono">{c.coap_session.remote || '?'}</span>
+                      </div>
+                    )}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="muted text-nowrap ps-0">Identity</td>
+                  <td className="mono pe-0">
+                    {connDialect.credential === 'token'
+                      ? `${c.token_prefix}… (${t('devices.usernameToken')})`
+                      : c.username || c.client_id}
+                    {connDialect.credential === 'native' && c.token_prefix ? (
+                      <span className="muted ms-2">token: {c.token_prefix}…</span>
+                    ) : null}
+                  </td>
+                </tr>
+                <tr>
+                  <td colSpan={2} className="ps-0 pe-0">
+                    <Link to="/settings">{t('device.connectionSettings')}</Link>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
             </div>
             <div className="d-flex flex-wrap gap-2 mt-3">
               <button
                 type="button"
                 className="btn btn-primary btn-sm"
-                onClick={() => setConfirmAction('rotateToken')}
+                onClick={() => {
+                  setRotateDtlsPsk(false);
+                  setConfirmAction('rotateToken');
+                }}
               >
                 {devDialect.credential === 'secret' ? t('device.rotateSecret') : t('device.rotateToken')}
               </button>
@@ -449,40 +464,37 @@ export function DeviceDetailPage() {
       </div>
       </>)}
 
-      {tab === 'metrics' && (
-        <div>
-          {dashLoading && <p className="muted">{t('device.loadingDashboard')}</p>}
-          {dashboard && !dashboard.length && <p className="muted">{t('device.noDashboardPanels')}</p>}
-          {dashboard && !!dashboard.length && (
-            <div className="row g-3">
-              {dashboard.map((p) => (
-                <div key={p.id} className="col-lg-6">
-                  <div className="panel h-100">
-                    <h2 className="h6 text-uppercase muted">{p.title}</h2>
-                    <PanelRenderer panel={p} />
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-          <div className="d-flex gap-2 mt-3">
-            <button className="btn btn-outline-secondary btn-sm" onClick={() => { setDashboard(null); void loadDashboard(); }}>
-              {t('common.refresh')}
-            </button>
-          </div>
-        </div>
-      )}
-
       {creds && <CredsModal creds={creds} onClose={() => setCreds(null)} />}
 
       {confirmAction === 'rotateToken' && (
         <ConfirmModal
           message={devDialect.credential === 'secret' ? t('device.rotateSecretConfirm') : t('device.rotateTokenConfirm')}
           danger={false}
+          extra={
+            settings?.coap_dtls_port && !d.dtls_psk_enabled ? (
+              <div className="form-check mt-3">
+                <input
+                  id="rotate-dtls-psk"
+                  className="form-check-input"
+                  type="checkbox"
+                  checked={rotateDtlsPsk}
+                  onChange={(e) => setRotateDtlsPsk(e.target.checked)}
+                />
+                <label htmlFor="rotate-dtls-psk" className="form-check-label small">
+                  {t('device.rotateDtlsPsk')}
+                </label>
+              </div>
+            ) : null
+          }
           onConfirm={async () => {
             setConfirmAction(null);
             try {
-              setCreds(await api<DeviceCredentials>(`/devices/${d.id}/token/rotate`, { method: 'POST', body: '{}' }));
+              setCreds(
+                await api<DeviceCredentials>(`/devices/${d.id}/token/rotate`, {
+                  method: 'POST',
+                  body: JSON.stringify({ dtls_psk: rotateDtlsPsk }),
+                }),
+              );
             } catch (e) {
               toast.error(errorMsg(e));
             }
@@ -510,177 +522,3 @@ export function DeviceDetailPage() {
     </div>
   );
 }
-
-// ── Panel renderers ───────────────────────────────────────────────────────
-
-function PanelRenderer({ panel }: { panel: DashboardPanel }) {
-  switch (panel.type) {
-    case 'telemetry_chart':
-      return <TelemetryChart data={panel.data} />;
-    case 'telemetry_gauge':
-      return <TelemetryGauge data={panel.data} />;
-    case 'rpc_table':
-      return <RpcTable data={panel.data} />;
-    case 'online_timeline':
-      return <OnlineTimeline data={panel.data} />;
-    case 'events_count':
-      return <EventsCount data={panel.data} />;
-    default:
-      return <p className="muted small">Unknown panel type</p>;
-  }
-}
-
-function TelemetryChart({ data }: { data: unknown }) {
-  const series = data as { key: string; points: [number, number][] }[];
-  if (!Array.isArray(series) || !series.length) return <p className="muted small">No data</p>;
-
-  const allPts = series.flatMap((s) => s.points);
-  if (!allPts.length) return <p className="muted small">No data</p>;
-
-  const tsMin = Math.min(...allPts.map((p) => p[0]));
-  const tsMax = Math.max(...allPts.map((p) => p[0]));
-  const valMin = Math.min(...allPts.map((p) => (typeof p[1] === 'number' ? p[1] : 0)));
-  const valMax = Math.max(...allPts.map((p) => (typeof p[1] === 'number' ? p[1] : 0)));
-  const valRange = valMax - valMin || 1;
-  const tsRange = tsMax - tsMin || 1;
-
-  const W = 400;
-  const H = 120;
-  const pad = 4;
-  const colors = ['#4fc3f7', '#81c784', '#ffb74d', '#e57373', '#ba68c8'];
-
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} style={{ maxHeight: 160 }}>
-      {series.map((s, si) => {
-        const color = colors[si % colors.length];
-        const pts = s.points
-          .filter((p) => typeof p[1] === 'number')
-          .map((p) => {
-            const x = pad + ((p[0] - tsMin) / tsRange) * (W - 2 * pad);
-            const y = H - pad - ((p[1] - valMin) / valRange) * (H - 2 * pad);
-            return `${x},${y}`;
-          })
-          .join(' ');
-        return <polyline key={s.key} points={pts} fill="none" stroke={color} strokeWidth="1.5" />;
-      })}
-      <text x={pad} y={10} fontSize="8" fill="var(--muted)">
-        {valMax.toFixed(1)}
-      </text>
-      <text x={pad} y={H - 2} fontSize="8" fill="var(--muted)">
-        {valMin.toFixed(1)}
-      </text>
-    </svg>
-  );
-}
-
-function TelemetryGauge({ data }: { data: unknown }) {
-  const gauges = data as { key: string; current: number; min: number; max: number; avg: number }[];
-  if (!Array.isArray(gauges) || !gauges.length) return <p className="muted small">No data</p>;
-  return (
-    <div className="d-flex flex-wrap gap-3">
-      {gauges.map((g) => (
-        <div key={g.key} className="text-center" style={{ minWidth: 100 }}>
-          <div className="mono" style={{ fontSize: '1.5rem', fontWeight: 600 }}>
-            {g.current.toFixed(1)}
-          </div>
-          <div className="small muted">{g.key}</div>
-          <div className="small muted">
-            min {g.min.toFixed(1)} / avg {g.avg.toFixed(1)} / max {g.max.toFixed(1)}
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function RpcTable({ data }: { data: unknown }) {
-  const rows = data as { method: string; status: string; created_at: number; completed_at?: number | null; message?: string }[];
-  if (!Array.isArray(rows) || !rows.length) return <p className="muted small">No RPC calls</p>;
-  return (
-    <div className="table-responsive">
-      <table className="table table-sm mb-0">
-        <thead>
-          <tr>
-            <th>Method</th>
-            <th>Status</th>
-            <th>Time</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.slice(0, 20).map((r, i) => (
-            <tr key={i}>
-              <td className="mono small">{r.method}</td>
-              <td>
-                <span className={`badge ${r.status === 'ok' ? 'bg-success' : r.status === 'pending' ? 'bg-warning' : 'bg-danger'}`}>
-                  {r.status}
-                </span>
-              </td>
-              <td className="mono small">{new Date(r.created_at).toLocaleString()}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function OnlineTimeline({ data }: { data: unknown }) {
-  const segments = data as { start: number; end: number; online: boolean }[];
-  if (!Array.isArray(segments) || !segments.length) return <p className="muted small">No data</p>;
-
-  const tsMin = Math.min(...segments.map((s) => s.start));
-  const tsMax = Math.max(...segments.map((s) => s.end));
-  const tsRange = tsMax - tsMin || 1;
-  const W = 400;
-  const H = 24;
-
-  return (
-    <div>
-      <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} style={{ maxHeight: 32, borderRadius: 4, overflow: 'hidden' }}>
-        {segments.map((s, i) => {
-          const x = ((s.start - tsMin) / tsRange) * W;
-          const w = ((s.end - s.start) / tsRange) * W;
-          return <rect key={i} x={x} y={0} width={Math.max(w, 1)} height={H} fill={s.online ? 'var(--ok)' : 'var(--muted)'} opacity={0.6} />;
-        })}
-      </svg>
-      <div className="d-flex gap-3 mt-1 small muted">
-        <span>
-          <span style={{ display: 'inline-block', width: 10, height: 10, background: 'var(--ok)', borderRadius: 2, marginRight: 4, opacity: 0.6 }} />
-          Online
-        </span>
-        <span>
-          <span style={{ display: 'inline-block', width: 10, height: 10, background: 'var(--muted)', borderRadius: 2, marginRight: 4, opacity: 0.6 }} />
-          Offline
-        </span>
-      </div>
-    </div>
-  );
-}
-
-function EventsCount({ data }: { data: unknown }) {
-  const counts = data as { critical: number; error: number; warning: number; info: number };
-  if (!counts) return <p className="muted small">No data</p>;
-  const items = [
-    { label: 'Critical', value: counts.critical, color: '#e57373' },
-    { label: 'Error', value: counts.error, color: '#ffb74d' },
-    { label: 'Warning', value: counts.warning, color: '#ffd54f' },
-    { label: 'Info', value: counts.info, color: '#4fc3f7' },
-  ];
-  const max = Math.max(...items.map((i) => i.value), 1);
-  return (
-    <div className="d-flex flex-column gap-1">
-      {items.map((it) => (
-        <div key={it.label} className="d-flex align-items-center gap-2 small">
-          <span style={{ width: 60 }}>{it.label}</span>
-          <div style={{ flex: 1, background: 'var(--bg-card)', borderRadius: 3, height: 14, overflow: 'hidden' }}>
-            <div style={{ width: `${(it.value / max) * 100}%`, background: it.color, height: '100%', borderRadius: 3, minWidth: it.value > 0 ? 2 : 0 }} />
-          </div>
-          <span className="mono" style={{ width: 30, textAlign: 'right' }}>
-            {it.value}
-          </span>
-        </div>
-      ))}
-    </div>
-  );
-}
-

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
@@ -6,6 +6,12 @@ import { errorMsg, useToast } from '../components/Toast';
 import { formatAge } from '../utils/format';
 import { useT } from '../i18n/I18nContext';
 import type { APIToken, ExternalPlugin, ExternalPluginRegistration } from '../types';
+
+interface TLSRegenResult {
+  new_ca: boolean;
+  hosts: string[];
+  ca_sha256: string;
+}
 
 interface RegenResult {
   pluginId: string;
@@ -17,8 +23,22 @@ interface RegenResult {
   rules_bus: string;
 }
 
+function InfoItem({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="mb-2">
+      <div className="muted small">{label}</div>
+      <div>{children}</div>
+    </div>
+  );
+}
+
+function OnOff({ on }: { on: boolean }) {
+  const t = useT();
+  return <span className={on ? 'badge badge-online' : 'badge bg-secondary'}>{t(on ? 'settings.on' : 'settings.off')}</span>;
+}
+
 export function SettingsPage() {
-  const { settings, activeMembership } = useAuth();
+  const { settings, activeMembership, isPlatformAdmin } = useAuth();
   const s = settings || ({} as NonNullable<typeof settings>);
   const toast = useToast();
   const t = useT();
@@ -29,6 +49,10 @@ export function SettingsPage() {
   const [plugins, setPlugins] = useState<ExternalPlugin[]>([]);
   const [newPlugin, setNewPlugin] = useState<ExternalPluginRegistration | null>(null);
   const [regenResult, setRegenResult] = useState<RegenResult | null>(null);
+  const [tlsHosts, setTlsHosts] = useState('');
+  const [tlsNewCA, setTlsNewCA] = useState(false);
+  const [tlsBusy, setTlsBusy] = useState(false);
+  const [tlsResult, setTlsResult] = useState<TLSRegenResult | null>(null);
   const [pluginForm, setPluginForm] = useState({ id: '', name: '', description: '' });
   const isAdmin = activeMembership?.role === 'admin';
   const accountSlug = activeMembership?.account_slug || '{account_slug}';
@@ -52,29 +76,81 @@ export function SettingsPage() {
 
   return (
     <div>
-      <h1 className="h3 mb-3">{t('settings.title')}</h1>
-      <div className="panel mono small mb-4">
-        <div>Platform: {s.platform_name}</div>
-        <div>Retention: {s.telemetry_retention_days} days</div>
-        <div>RPC timeout: {s.rpc_default_timeout_ms} ms</div>
-        <div>
-          Broker: {s.broker_host}:{s.mqtt_port || 1883}
-          {s.mqtt_ws_url ? <> · WS {s.mqtt_ws_url}</> : null} · <Link to="/mqtt">MQTT monitor</Link>
-        </div>
-        <div>Rules bus: {String(s.rules_bus_enabled)}</div>
-        <div className="mt-2">Public URL: {s.public_base_url || '—'}</div>
-        <div>Timezone: {s.timezone || 'UTC'}</div>
-        <div>Registration: {String(s.register_enabled)}</div>
-        <div>Email verify: {String(s.require_email_verify)}</div>
-        <div>Google OAuth: {String(s.google_enabled)}</div>
-        {(s.version || s.commit) && (
-          <div className="mt-2 border-top border-secondary pt-2">
-            {s.version && <span>Version: v{s.version}</span>}
-            {s.commit && s.commit !== 'unknown' && (
-              <span className="ms-2">Commit: {s.commit}</span>
-            )}
-          </div>
+      <div className="d-flex flex-wrap align-items-baseline justify-content-between gap-2 mb-3">
+        <h1 className="h3 mb-0">{t('settings.title')}</h1>
+        {s.version && (
+          <span className="muted small mono">
+            v{s.version}
+            {s.commit && s.commit !== 'unknown' ? ` · ${s.commit}` : ''}
+          </span>
         )}
+      </div>
+
+      <div className="row g-3 mb-4">
+        <div className="col-12 col-md-6 col-xl-4">
+          <section className="panel h-100 mb-0">
+            <h2 className="h6 text-uppercase muted mb-3">{t('settings.platform')}</h2>
+            <InfoItem label={t('settings.platformName')}>{s.platform_name || '—'}</InfoItem>
+            <InfoItem label={t('settings.publicUrl')}>
+              <span className="mono small text-break">{s.public_base_url || '—'}</span>
+            </InfoItem>
+            <InfoItem label={t('settings.timezone')}>{s.timezone || 'UTC'}</InfoItem>
+            <InfoItem label={t('settings.retention')}>
+              {s.telemetry_retention_days} {t('settings.daysUnit')}
+            </InfoItem>
+            <InfoItem label={t('settings.rpcTimeout')}>{s.rpc_default_timeout_ms} ms</InfoItem>
+          </section>
+        </div>
+
+        <div className="col-12 col-md-6 col-xl-4">
+          <section className="panel h-100 mb-0">
+            <h2 className="h6 text-uppercase muted mb-3">{t('settings.connectivity')}</h2>
+            <InfoItem label={t('settings.mqttBroker')}>
+              <span className="mono small text-break">{s.broker_host}:{s.mqtt_port || 1883}</span>
+            </InfoItem>
+            {s.mqtt_ws_url ? (
+              <InfoItem label={t('settings.websocket')}>
+                <span className="mono small text-break">{s.mqtt_ws_url}</span>
+              </InfoItem>
+            ) : null}
+            {s.coap_enabled && (
+              <InfoItem label={t('settings.coap')}>
+                <span className="mono small text-break">
+                  {s.coap_port ? `coap://${s.broker_host}:${s.coap_port}` : t('settings.coapDisabled')}
+                </span>
+              </InfoItem>
+            )}
+            {s.coap_enabled && s.coap_dtls_port ? (
+              <InfoItem label={t('settings.dtls')}>
+                <span className="mono small text-break">coaps://{s.broker_host}:{s.coap_dtls_port}</span>
+              </InfoItem>
+            ) : null}
+            <InfoItem label={t('settings.rulesBus')}>
+              <OnOff on={!!s.rules_bus_enabled} />
+            </InfoItem>
+            <div className="d-flex flex-wrap gap-2 mt-3">
+              <Link to="/mqtt" className="btn btn-outline-secondary btn-sm">{t('settings.mqttMonitor')}</Link>
+              {s.coap_enabled && (
+                <Link to="/coap" className="btn btn-outline-secondary btn-sm">{t('settings.coapMonitor')}</Link>
+              )}
+            </div>
+          </section>
+        </div>
+
+        <div className="col-12 col-md-6 col-xl-4">
+          <section className="panel h-100 mb-0">
+            <h2 className="h6 text-uppercase muted mb-3">{t('settings.access')}</h2>
+            <InfoItem label={t('settings.registration')}>
+              <OnOff on={!!s.register_enabled} />
+            </InfoItem>
+            <InfoItem label={t('settings.emailVerify')}>
+              <OnOff on={!!s.require_email_verify} />
+            </InfoItem>
+            <InfoItem label={t('settings.googleSignIn')}>
+              <OnOff on={!!s.google_enabled} />
+            </InfoItem>
+          </section>
+        </div>
       </div>
 
       <h2 className="h5 mb-2">{t('settings.apiTokens')}</h2>
@@ -130,7 +206,7 @@ export function SettingsPage() {
                   <p className="muted small mb-1">
                     Name: <span className="mono">{created.name}</span>
                   </p>
-                  <pre className="bg-dark border border-secondary rounded p-2 small mono mb-2 user-select-all">
+                  <pre className="code-block p-2 small mono mb-2 user-select-all">
                     {created.token}
                   </pre>
                   <button
@@ -199,6 +275,74 @@ export function SettingsPage() {
           </tbody>
         </table>
       </div>
+
+      {isPlatformAdmin && (
+        <>
+          <h2 className="h5 mt-4 mb-2">{t('settings.tlsTitle')}</h2>
+          <div className="panel mb-3">
+            <p className="muted small mb-3">{t('settings.tlsDescription')}</p>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!confirm(t(tlsNewCA ? 'settings.tlsRegenConfirmNewCA' : 'settings.tlsRegenConfirm'))) return;
+                setTlsBusy(true);
+                try {
+                  const hosts = tlsHosts.split(',').map((h) => h.trim()).filter(Boolean);
+                  const res = await api<TLSRegenResult>('/mqtt/tls/regenerate', {
+                    method: 'POST',
+                    body: JSON.stringify({ hosts, new_ca: tlsNewCA }),
+                  });
+                  setTlsResult(res);
+                } catch (err) {
+                  toast.error(errorMsg(err));
+                } finally {
+                  setTlsBusy(false);
+                }
+              }}
+            >
+              <div className="mb-3">
+                <label htmlFor="tls-hosts" className="form-label small mb-1">{t('settings.tlsHosts')}</label>
+                <input
+                  id="tls-hosts"
+                  className="form-control form-control-sm"
+                  style={{ maxWidth: 420 }}
+                  placeholder="iot-mqtt.example.com"
+                  value={tlsHosts}
+                  onChange={(e) => setTlsHosts(e.target.value)}
+                />
+                <div className="form-text">{t('settings.tlsHostsHint')}</div>
+              </div>
+              <div className="form-check mb-1">
+                <input
+                  id="tls-new-ca"
+                  className="form-check-input"
+                  type="checkbox"
+                  checked={tlsNewCA}
+                  onChange={(e) => setTlsNewCA(e.target.checked)}
+                />
+                <label htmlFor="tls-new-ca" className="form-check-label small">{t('settings.tlsNewCA')}</label>
+              </div>
+              {tlsNewCA && <p className="text-warning small mb-3">{t('settings.tlsNewCAHint')}</p>}
+              <button type="submit" className="btn btn-outline-warning btn-sm mt-2" disabled={tlsBusy}>
+                {t('settings.tlsRegenerate')}
+              </button>
+            </form>
+
+            {tlsResult && (
+              <div className="alert alert-success small mt-3 mb-0">
+                <div>{t('settings.tlsDone')}</div>
+                <div className="mono mt-2 text-break">
+                  <span className="muted">{t('settings.tlsNames')}:</span> {tlsResult.hosts.join(', ')}
+                </div>
+                <div className="mono text-break">
+                  <span className="muted">{t('settings.tlsCASha')}:</span>{' '}
+                  <span className="user-select-all">{tlsResult.ca_sha256}</span>
+                </div>
+              </div>
+            )}
+          </div>
+        </>
+      )}
 
       {isAdmin && (
         <>
@@ -319,7 +463,7 @@ export function SettingsPage() {
                       </div>
                       <div className="mb-2">
                         <span className="muted">MQTT Password:</span>
-                        <pre className="bg-dark border border-secondary rounded p-2 small mono mb-0 mt-1 user-select-all text-break">
+                        <pre className="code-block p-2 small mono mb-0 mt-1 user-select-all text-break">
                           {newPlugin.mqtt_pass}
                         </pre>
                       </div>
@@ -381,7 +525,7 @@ export function SettingsPage() {
                         </div>
                         <div className="mb-2">
                           <span className="muted">MQTT Password:</span>
-                          <pre className="bg-dark border border-secondary rounded p-2 small mono mb-0 mt-1 user-select-all text-break">
+                          <pre className="code-block p-2 small mono mb-0 mt-1 user-select-all text-break">
                             {regenResult.mqtt_pass}
                           </pre>
                         </div>

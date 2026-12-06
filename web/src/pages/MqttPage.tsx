@@ -1,13 +1,18 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
-import { platformWS } from '../api/ws';
+import { useLiveReload } from '../api/live';
 import { SeverityBadge } from '../components/StatusBadge';
 import { formatAge } from '../utils/format';
 import { useT } from '../i18n/I18nContext';
 import type { MQTTStatus } from '../types';
 
-export function MqttPage() {
+const MQTT_LIVE_EVENTS = ['mqtt', 'device.status'];
+
+// MqttPanel is the MQTT tab of the Transport page (see TransportPage).
+// It stays mounted while hidden (active=false) so switching tabs does not
+// reset it; it only polls while active.
+export function MqttPanel({ active }: { active: boolean }) {
   const t = useT();
   const [st, setSt] = useState<MQTTStatus | null>(null);
   const [error, setError] = useState('');
@@ -21,37 +26,28 @@ export function MqttPage() {
     }
   }, []);
 
-  useEffect(() => {
-    void load();
-    const t = window.setInterval(() => void load(), 2500);
-    const unsub = platformWS.subscribe((msg) => {
-      if (msg.event === 'mqtt' || msg.event === 'device.status') void load();
-    });
-    return () => {
-      window.clearInterval(t);
-      unsub();
-    };
-  }, [load]);
+  useLiveReload(load, MQTT_LIVE_EVENTS, 5000, 300, active);
 
+  // Until the first response, show placeholders instead of "down" / zeros.
+  const loaded = st !== null;
   const s = st || ({ listening: false, client_count: 0, clients: [], events: [] } as MQTTStatus);
 
   return (
     <div>
-      <h1 className="h3 mb-3">{t('mqtt.title')}</h1>
       {error && <div className="alert alert-danger py-2">{error}</div>}
       <div className="row g-3 mb-4">
         <div className="col-6 col-md-3">
           <div className="stat-card">
             <div className="label">{t('common.status')}</div>
-            <div className="value" style={{ fontSize: '1.1rem', color: s.listening ? 'var(--ok)' : 'var(--crit)' }}>
-              {s.listening ? t('mqtt.listening') : t('common.down')}
+            <div className="value" style={{ fontSize: '1.1rem', color: !loaded ? 'var(--muted)' : s.listening ? 'var(--ok)' : 'var(--crit)' }}>
+              {!loaded ? '\u2014' : s.listening ? t('mqtt.listening') : t('common.down')}
             </div>
           </div>
         </div>
         <div className="col-6 col-md-3">
           <div className="stat-card">
             <div className="label">{t('mqtt.sessions')}</div>
-            <div className="value">{s.client_count}</div>
+            <div className="value">{loaded ? s.client_count : '\u2014'}</div>
           </div>
         </div>
       </div>
@@ -68,7 +64,7 @@ export function MqttPage() {
           <div className="stat-card">
             <div className="label">WS</div>
             <div className="value mono" style={{ fontSize: '0.9rem' }}>
-              {s.ws_addr || <span className="muted">off</span>}
+              {!loaded ? '\u2014' : s.ws_addr || <span className="muted">off</span>}
             </div>
           </div>
         </div>
@@ -76,7 +72,7 @@ export function MqttPage() {
           <div className="stat-card">
             <div className="label">TLS</div>
             <div className="value mono" style={{ fontSize: '0.9rem' }}>
-              {s.tls_addr || <span className="muted">off</span>}
+              {!loaded ? '\u2014' : s.tls_addr || <span className="muted">off</span>}
             </div>
             {s.tls_addr && (
               <a className="small" href="/api/v1/mqtt/ca.pem" download>
@@ -124,7 +120,7 @@ export function MqttPage() {
               ) : (
                 <tr>
                   <td colSpan={7} className="muted">
-                    {t('mqtt.noClients')}
+                    {loaded ? t('mqtt.noClients') : t('common.loading')}
                   </td>
                 </tr>
               )}
@@ -167,7 +163,7 @@ export function MqttPage() {
               ) : (
                 <tr>
                   <td colSpan={7} className="muted">
-                    {t('mqtt.noEvents')}
+                    {loaded ? t('mqtt.noEvents') : t('common.loading')}
                   </td>
                 </tr>
               )}

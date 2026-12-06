@@ -1,31 +1,42 @@
 import { useEffect, useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { errorMsg, useToast } from '../components/Toast';
 import { useT } from '../i18n/I18nContext';
-import type { PluginPolicy } from '../types';
+import type { AccountInvitation, PluginPolicy } from '../types';
+import { InvitationsPanel, MembersPanel } from './UsersPage';
 
-type Tab = 'integrations' | 'account';
+const TABS = ['members', 'invitations', 'integrations'] as const;
+type Tab = (typeof TABS)[number];
+
+function parseTab(value: string | null): Tab {
+  return (TABS as readonly string[]).includes(value ?? '') ? (value as Tab) : 'members';
+}
 
 export function AccountSettingsPage() {
   const { activeMembership } = useAuth();
   const toast = useToast();
   const t = useT();
-  const [tab, setTab] = useState<Tab>('integrations');
+  const [params, setParams] = useSearchParams();
+  const tab = parseTab(params.get('tab'));
+  const selectTab = (next: Tab) => setParams({ tab: next }, { replace: true });
   const [busy, setBusy] = useState(false);
 
-  // Integrations
+  // Integrations & Invitations
   const [policies, setPolicies] = useState<PluginPolicy[]>([]);
+  const [invitations, setInvitations] = useState<AccountInvitation[]>([]);
   const [settingsPlugin, setSettingsPlugin] = useState<PluginPolicy | null>(null);
   const [settingsJSON, setSettingsJSON] = useState('');
 
   if (activeMembership?.role !== 'admin') return <Navigate to="/" replace />;
 
   const loadPolicies = () => api<PluginPolicy[]>('/plugins/policies').then(setPolicies).catch(console.error);
+  const loadInvitations = () => api<AccountInvitation[]>('/invitations').then(setInvitations).catch(console.error);
 
   useEffect(() => {
     loadPolicies();
+    loadInvitations();
   }, []);
 
   const handleTogglePolicy = async (pluginId: string, enabled: boolean) => {
@@ -79,19 +90,66 @@ export function AccountSettingsPage() {
     <div>
       <h1 className="h3 mb-3">{t('nav.account')}</h1>
 
+      <div className="row g-3 mb-4">
+        <div className="col-12 col-sm-6 col-xl-3">
+          <div className="panel h-100 mb-0">
+            <div className="muted small">{t('account.name')}</div>
+            <div className="fw-semibold">{activeMembership?.account_name || '—'}</div>
+          </div>
+        </div>
+        <div className="col-12 col-sm-6 col-xl-3">
+          <div className="panel h-100 mb-0">
+            <div className="muted small">{t('account.slug')}</div>
+            <div className="mono">{activeMembership?.account_slug || '—'}</div>
+          </div>
+        </div>
+        <div className="col-12 col-sm-6 col-xl-3">
+          <div className="panel h-100 mb-0">
+            <div className="muted small">{t('common.status')}</div>
+            <span className={`badge ${activeMembership?.account_status === 'active' ? 'badge-online' : 'badge-offline'}`}>
+              {activeMembership?.account_status || '—'}
+            </span>
+          </div>
+        </div>
+        <div className="col-12 col-sm-6 col-xl-3">
+          <div className="panel h-100 mb-0">
+            <div className="muted small">{t('account.yourRole')}</div>
+            <div className="fw-semibold">{activeMembership?.role || '—'}</div>
+          </div>
+        </div>
+      </div>
+
       <ul className="nav nav-tabs mb-3">
-        {(['integrations', 'account'] as Tab[]).map((tabKey) => (
-          <li key={tabKey} className="nav-item">
-            <button
-              type="button"
-              className={`nav-link${tab === tabKey ? ' active' : ''}`}
-              onClick={() => setTab(tabKey)}
-            >
-              {tabKey === 'integrations' ? t('account.integrations') : t('account.accountInfo')}
-            </button>
-          </li>
-        ))}
+        {TABS.map((tabKey) => {
+          const pendingInvites = invitations.filter((i) => i.status === 'pending').length;
+          const label =
+            tabKey === 'members'
+              ? t('users.members')
+              : tabKey === 'invitations'
+                ? t('users.invitations')
+                : t('account.integrations');
+          return (
+            <li key={tabKey} className="nav-item">
+              <button
+                type="button"
+                className={`nav-link${tab === tabKey ? ' active' : ''}`}
+                onClick={() => selectTab(tabKey)}
+              >
+                {label}
+                {tabKey === 'invitations' && pendingInvites > 0 && (
+                  <span className="badge badge-info ms-1">{pendingInvites}</span>
+                )}
+              </button>
+            </li>
+          );
+        })}
       </ul>
+
+      {/* ── Members tab ─────────────────────────────────────────────────── */}
+      {tab === 'members' && <MembersPanel />}
+
+      {/* ── Invitations tab ─────────────────────────────────────────────── */}
+      {tab === 'invitations' && <InvitationsPanel invitations={invitations} onReload={loadInvitations} />}
 
       {/* ── Integrations tab ────────────────────────────────────────────── */}
       {tab === 'integrations' && (
@@ -109,7 +167,7 @@ export function AccountSettingsPage() {
           </div>
           <div className="d-flex flex-column gap-2">
             {policies.map((p) => (
-              <div key={p.id} className="panel d-flex justify-content-between align-items-center">
+              <div key={p.id} className="panel d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div className="flex-grow-1">
                   <div className="d-flex align-items-center gap-2">
                     <strong>{p.name}</strong>
@@ -142,16 +200,6 @@ export function AccountSettingsPage() {
             ))}
             {policies.length === 0 && <div className="muted small">No catalog plugins registered.</div>}
           </div>
-        </div>
-      )}
-
-      {/* ── Account tab ─────────────────────────────────────────────────── */}
-      {tab === 'account' && (
-        <div className="panel mono small">
-          <div>Account: {activeMembership?.account_name}</div>
-          <div>Slug: {activeMembership?.account_slug}</div>
-          <div>Status: {activeMembership?.account_status}</div>
-          <div>Your role: {activeMembership?.role}</div>
         </div>
       )}
 

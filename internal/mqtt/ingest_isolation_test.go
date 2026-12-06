@@ -3,8 +3,10 @@ package mqtt
 import (
 	"io"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"cogitor-iot-platform/internal/config"
 	"cogitor-iot-platform/internal/db"
@@ -17,7 +19,7 @@ import (
 // accounts, alice and bob, each owning one device.
 func newIsolationBroker(t *testing.T) (*Broker, *services.Platform, *models.Device, *models.Device) {
 	t.Helper()
-	dir := t.TempDir()
+	dir := testDir(t)
 	database, err := db.Open("sqlite", filepath.Join(dir, "test.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -50,6 +52,29 @@ func newIsolationBroker(t *testing.T) (*Broker, *services.Platform, *models.Devi
 	alice := mk("alice", "lamp", "l1")
 	bob := mk("bob", "home", "h1")
 	return New(cfg, plat, log), plat, alice, bob
+}
+
+// testDir creates a temporary directory removed at the end of the test.
+// Windows can keep SQLite's WAL/SHM files locked for a moment after Close, so
+// removal is retried briefly instead of failing the test on a transient lock.
+// It must be called before the database is opened so that its cleanup runs
+// after the database is closed (cleanups run in reverse order).
+func testDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "iot-mqtt-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		for i := 0; i < 40; i++ {
+			if os.RemoveAll(dir) == nil {
+				return
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		t.Logf("temp dir %s could not be removed (still locked)", dir)
+	})
+	return dir
 }
 
 func desiredOf(t *testing.T, plat *services.Platform, d *models.Device) map[string]any {

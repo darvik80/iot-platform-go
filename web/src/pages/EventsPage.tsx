@@ -22,6 +22,8 @@ const SEVERITIES = [
 ] as const;
 
 const LOG_LEVEL_ALIASES: Record<string, string> = { warn: 'warning', crit: 'critical' };
+// Upper bound for the in-memory feed, so long "load older" sessions stay responsive.
+const MAX_ITEMS = 5000;
 
 interface Item {
   key: string;
@@ -68,6 +70,22 @@ function toItems(events: EventRow[], logs: LogRow[]): Item[] {
   return [...fromEvents, ...fromLogs].sort((a, b) => b.ts - a.ts);
 }
 
+// mergeItems keeps existing rows first, adds new ones, newest first, and caps the list.
+function mergeItems(existing: Item[], incoming: Item[]): Item[] {
+  const seen = new Map<string, Item>();
+  for (const it of [...existing, ...incoming]) {
+    if (!seen.has(it.key)) seen.set(it.key, it);
+  }
+  return [...seen.values()].sort((a, b) => b.ts - a.ts).slice(0, MAX_ITEMS);
+}
+
+// toMillis converts a datetime-local value to epoch milliseconds (0 = unset).
+function toMillis(local: string): number {
+  if (!local) return 0;
+  const ms = new Date(local).getTime();
+  return Number.isFinite(ms) ? ms : 0;
+}
+
 export function EventsPage() {
   const t = useT();
   const [items, setItems] = useState<Item[]>([]);
@@ -76,33 +94,52 @@ export function EventsPage() {
   const [severity, setSeverity] = useState('');
   const [devicePK, setDevicePK] = useState('');
   const [limit, setLimit] = useState('200');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState<AutoRefreshMode>('off');
   const [customSec, setCustomSec] = useState('10');
 
-  const load = useCallback(async () => {
-    setRefreshing(true);
-    try {
+  // fetchPage returns one page of events and logs. With `before` set, only rows
+  // older than that timestamp are requested ("load older").
+  const fetchPage = useCallback(
+    async (before: number): Promise<Item[]> => {
       const sev = SEVERITIES.find((s) => s.value === severity);
       const wantEvents = kind !== 'log' && (!sev || sev.event !== '');
       const wantLogs = kind !== 'event';
 
-      const eventQ = new URLSearchParams({ limit });
-      if (devicePK) eventQ.set('device_id', devicePK);
-      if (sev?.event) eventQ.set('severity', sev.event);
+      const fromMs = toMillis(from);
+      const userTo = toMillis(to);
+      const toMs = before > 0 ? Math.min(before - 1, userTo || Number.MAX_SAFE_INTEGER) : userTo;
 
-      const logQ = new URLSearchParams({ limit });
-      if (devicePK) logQ.set('device_id', devicePK);
+      const common = new URLSearchParams({ limit });
+      if (devicePK) common.set('device_id', devicePK);
+      if (fromMs) common.set('from', String(fromMs));
+      if (toMs) common.set('to', String(toMs));
+
+      const eventQ = new URLSearchParams(common);
+      if (sev?.event) eventQ.set('severity', sev.event);
+      const logQ = new URLSearchParams(common);
       if (sev) logQ.set('level', sev.log);
 
-      const [events, logs, devs] = await Promise.all([
+      const [events, logs] = await Promise.all([
         wantEvents ? api<EventRow[]>(`/events?${eventQ}`) : Promise.resolve<EventRow[]>([]),
         wantLogs ? api<LogRow[]>(`/logs?${logQ}`) : Promise.resolve<LogRow[]>([]),
-        api<Device[]>('/devices'),
       ]);
       const max = Number(limit) || 200;
-      setItems(toItems(events || [], logs || []).slice(0, max));
+      return toItems(events || [], logs || []).slice(0, max * 2);
+    },
+    [kind, severity, devicePK, limit, from, to],
+  );
+
+  // reset replaces the feed. Used when the filters change.
+  const reset = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      const [fresh, devs] = await Promise.all([fetchPage(0), api<Device[]>('/devices')]);
+      setItems(fresh);
       setDevices(devs || []);
       setError('');
     } catch (e) {
@@ -110,37 +147,84 @@ export function EventsPage() {
     } finally {
       setRefreshing(false);
     }
-  }, [kind, severity, devicePK, limit]);
+  }, [fetchPage]);
+
+  // refresh pulls the newest page and merges it in, so rows the user loaded
+  // with "load older" stay on screen while live updates arrive.
+  const refresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      const fresh = await fetchPage(0);
+      setItems((prev) => mergeItems(prev, fresh));
+      setError('');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setRefreshing(false);
+    }
+  }, [fetchPage]);
+
+  const loadOlder = async () => {
+    const oldest = items.length ? items[items.length - 1].ts : 0;
+    if (!oldest) return;
+    setLoadingOlder(true);
+    try {
+      const older = await fetchPage(oldest);
+      setItems((prev) => mergeItems(prev, older));
+      setError('');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
 
   useEffect(() => {
-    void load();
+    void reset();
+  }, [reset]);
+
+  useEffect(() => {
     return platformWS.subscribe((msg) => {
-      if (msg.event === 'event' || msg.event === 'log' || msg.event === 'device.status') void load();
+      if (msg.event === 'event' || msg.event === 'log' || msg.event === 'device.status') void refresh();
     });
-  }, [load]);
+  }, [refresh]);
 
   useEffect(() => {
     if (autoRefresh === 'off') return;
     const sec = autoRefresh === 'custom' ? Math.max(1, Number.parseInt(customSec, 10) || 0) : Number(autoRefresh);
     if (!Number.isFinite(sec) || sec < 1) return;
     const timer = window.setInterval(() => {
-      void load();
+      void refresh();
     }, sec * 1000);
     return () => window.clearInterval(timer);
-  }, [autoRefresh, customSec, load]);
+  }, [autoRefresh, customSec, refresh]);
+
+  const datesActive = Boolean(from || to);
 
   return (
     <div>
       <h1 className="h3 mb-3">{t('events.title')}</h1>
       <p className="muted small mb-3">{t('events.description')}</p>
       {error && <div className="alert alert-danger py-2">{error}</div>}
-      <div className="d-flex flex-wrap gap-2 mb-3">
-        <select className="form-select form-select-sm" style={{ width: 'auto' }} value={kind} onChange={(e) => setKind(e.target.value as KindFilter)}>
+      <div className="d-flex flex-wrap gap-2 mb-3" role="group" aria-label={t('common.filters')}>
+        <select
+          className="form-select form-select-sm"
+          style={{ width: 'auto' }}
+          aria-label={t('events.kind')}
+          value={kind}
+          onChange={(e) => setKind(e.target.value as KindFilter)}
+        >
           <option value="">{t('events.filterAll')}</option>
           <option value="event">{t('events.filterEvents')}</option>
           <option value="log">{t('events.filterLogs')}</option>
         </select>
-        <select className="form-select form-select-sm" style={{ maxWidth: 220 }} value={devicePK} onChange={(e) => setDevicePK(e.target.value)}>
+        <select
+          className="form-select form-select-sm"
+          style={{ maxWidth: 220 }}
+          aria-label={t('common.device')}
+          value={devicePK}
+          onChange={(e) => setDevicePK(e.target.value)}
+        >
           <option value="">{t('events.allDevices')}</option>
           {devices.map((d) => (
             <option key={d.id} value={d.id}>
@@ -148,7 +232,13 @@ export function EventsPage() {
             </option>
           ))}
         </select>
-        <select className="form-select form-select-sm" style={{ maxWidth: 160 }} value={severity} onChange={(e) => setSeverity(e.target.value)}>
+        <select
+          className="form-select form-select-sm"
+          style={{ maxWidth: 160 }}
+          aria-label={t('overview.severity')}
+          value={severity}
+          onChange={(e) => setSeverity(e.target.value)}
+        >
           <option value="">{t('events.allSeverities')}</option>
           {SEVERITIES.map((s) => (
             <option key={s.value} value={s.value}>
@@ -156,7 +246,27 @@ export function EventsPage() {
             </option>
           ))}
         </select>
-        <select className="form-select form-select-sm" style={{ width: 'auto' }} value={limit} onChange={(e) => setLimit(e.target.value)}>
+        <label className="input-group input-group-sm" style={{ width: 'auto' }}>
+          <span className="input-group-text">{t('events.from')}</span>
+          <input type="datetime-local" className="form-control" value={from} onChange={(e) => setFrom(e.target.value)} />
+        </label>
+        <label className="input-group input-group-sm" style={{ width: 'auto' }}>
+          <span className="input-group-text">{t('events.to')}</span>
+          <input type="datetime-local" className="form-control" value={to} onChange={(e) => setTo(e.target.value)} />
+        </label>
+        {datesActive && (
+          <button
+            type="button"
+            className="btn btn-link btn-sm"
+            onClick={() => {
+              setFrom('');
+              setTo('');
+            }}
+          >
+            {t('events.clearDates')}
+          </button>
+        )}
+        <select className="form-select form-select-sm" style={{ width: 'auto' }} aria-label={t('events.pageSize')} value={limit} onChange={(e) => setLimit(e.target.value)}>
           {['200', '500', '1000'].map((n) => (
             <option key={n} value={n}>
               {n}
@@ -193,7 +303,7 @@ export function EventsPage() {
               </>
             )}
           </div>
-          <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => void load()} disabled={refreshing}>
+          <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => void refresh()} disabled={refreshing}>
             {t('common.refresh')}
           </button>
         </div>
@@ -202,13 +312,13 @@ export function EventsPage() {
         <table className="table table-sm align-middle">
           <thead>
             <tr>
-              <th>{t('common.time')}</th>
-              <th>{t('events.kind')}</th>
-              <th>{t('common.device')}</th>
-              <th>{t('overview.severity')}</th>
-              <th>{t('events.source')}</th>
-              <th>{t('overview.code')}</th>
-              <th>{t('common.message')}</th>
+              <th scope="col">{t('common.time')}</th>
+              <th scope="col">{t('events.kind')}</th>
+              <th scope="col">{t('common.device')}</th>
+              <th scope="col">{t('overview.severity')}</th>
+              <th scope="col">{t('events.source')}</th>
+              <th scope="col">{t('overview.code')}</th>
+              <th scope="col">{t('common.message')}</th>
             </tr>
           </thead>
           <tbody>
@@ -246,6 +356,14 @@ export function EventsPage() {
             )}
           </tbody>
         </table>
+        <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 p-2 small">
+          <span className="muted" aria-live="polite">
+            {t('events.showing', { n: items.length })}
+          </span>
+          <button type="button" className="btn btn-sm btn-outline-secondary" disabled={loadingOlder || !items.length} onClick={() => void loadOlder()}>
+            {t('events.loadOlder')}
+          </button>
+        </div>
       </div>
     </div>
   );

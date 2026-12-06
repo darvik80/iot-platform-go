@@ -3,7 +3,10 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"io/fs"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -19,7 +22,6 @@ import (
 	"cogitor-iot-platform/internal/mcpbridge"
 	"cogitor-iot-platform/internal/metrics"
 	"cogitor-iot-platform/internal/models"
-	"cogitor-iot-platform/internal/protocol"
 	"cogitor-iot-platform/internal/services"
 	"cogitor-iot-platform/internal/ws"
 
@@ -33,6 +35,7 @@ type Server struct {
 	Setup   *services.SetupService // setup wizard service (nil if setup not needed)
 	Version string                 // build version (injected via ldflags)
 	Commit  string                 // git commit hash (injected via ldflags)
+	Log     *slog.Logger           // web logger for access logs; nil uses slog.Default
 
 	limits *authLimits
 }
@@ -42,12 +45,27 @@ func (s *Server) Router() http.Handler {
 		s.limits = newAuthLimits()
 	}
 	r := chi.NewRouter()
+	accessLog := s.Log
+	if accessLog == nil {
+		accessLog = slog.Default()
+	}
 	// metrics.Middleware sits outside Recoverer so recovered panics are counted
 	// as 500 responses.
-	r.Use(middleware.RequestID, middleware.RealIP, middleware.Logger, metrics.Middleware, middleware.Recoverer)
+	r.Use(middleware.RequestID, middleware.RealIP, middleware.RequestLogger(accessLogFormatter{log: accessLog}), metrics.Middleware, middleware.Recoverer)
 	r.Use(requestIDLogContext)
 	r.Use(securityHeaders)
-	r.Use(middleware.Compress(5, "text/html", "application/json", "text/plain", "text/css", "application/javascript"))
+	// Compress wraps ResponseWriter; keep WebSocket upgrades on the raw writer
+	// so Hijack still works for /api/v1/ws.
+	r.Use(func(next http.Handler) http.Handler {
+		compressed := middleware.Compress(5, "text/html", "application/json", "text/plain", "text/css", "application/javascript")(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
+				next.ServeHTTP(w, r)
+				return
+			}
+			compressed.ServeHTTP(w, r)
+		})
+	})
 	r.Use(cors.Handler(cors.Options{
 		AllowedOrigins: s.corsOrigins(),
 		AllowedMethods: []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
@@ -147,6 +165,8 @@ func (s *Server) Router() http.Handler {
 
 				r.Get("/overview", s.overview)
 				r.Get("/mqtt", s.mqttStatus)
+				r.Post("/mqtt/tls/regenerate", s.requirePlatformAdmin(s.regenerateMQTTTLS))
+				r.Get("/coap", s.coapStatus)
 				s.monitoringRoutes(r)
 				s.deviceGroupRoutes(r)
 
@@ -404,6 +424,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 		"user":              u,
 		"memberships":       memberships,
 		"active_account_id": c.ActiveAccountID,
+		"is_platform_admin": s.Plat.IsPlatformAdmin(u.ID),
 	})
 }
 
@@ -439,6 +460,14 @@ func (s *Server) overview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, o)
+}
+
+func (s *Server) coapStatus(w http.ResponseWriter, r *http.Request) {
+	scope := accountFrom(r.Context())
+	if u := userFrom(r); u != nil && s.Plat.IsPlatformAdmin(u.ID) {
+		scope = 0 // platform admins see every account
+	}
+	writeJSON(w, http.StatusOK, s.Plat.CoAPStatusScoped(scope))
 }
 
 func (s *Server) mqttStatus(w http.ResponseWriter, r *http.Request) {
@@ -631,12 +660,50 @@ func (s *Server) deleteProduct(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// listDevices supports paging with limit/offset (max 1000; omitted = all) and
+// returns the total match count in X-Total-Count. Filters: product_id, status,
+// q (id/name/product), tag, transport (mqtt|coap|none), stale_secs, and sort
+// (device_id|name|product|status|fw_version|last_seen|updated) with dir=asc|desc.
 func (s *Server) listDevices(w http.ResponseWriter, r *http.Request) {
-	list, err := s.Plat.ListDevices(accountFrom(r.Context()), r.URL.Query().Get("product_id"), r.URL.Query().Get("status"), r.URL.Query().Get("q"))
+	qs := r.URL.Query()
+	limit, _ := strconv.Atoi(qs.Get("limit"))
+	if limit > 1000 {
+		limit = 1000
+	}
+	offset, _ := strconv.Atoi(qs.Get("offset"))
+	stale, _ := strconv.ParseInt(qs.Get("stale_secs"), 10, 64)
+	transport := strings.TrimSpace(qs.Get("transport"))
+	switch transport {
+	case "", "mqtt", "coap", "none":
+	default:
+		writeErr(w, http.StatusBadRequest, "transport must be mqtt, coap or none")
+		return
+	}
+	sortKey := strings.TrimSpace(qs.Get("sort"))
+	if !services.ValidDeviceSort(sortKey) {
+		writeErr(w, http.StatusBadRequest, "unsupported sort")
+		return
+	}
+	groupID, _ := strconv.ParseInt(qs.Get("group_id"), 10, 64)
+	list, total, err := s.Plat.QueryDevices(services.DeviceQuery{
+		AccountID: accountFrom(r.Context()),
+		ProductID: qs.Get("product_id"),
+		Status:    qs.Get("status"),
+		Search:    qs.Get("q"),
+		Tag:       qs.Get("tag"),
+		Transport: transport,
+		GroupID:   groupID,
+		StaleSecs: stale,
+		Sort:      sortKey,
+		Desc:      qs.Get("dir") == "desc",
+		Limit:     limit,
+		Offset:    offset,
+	})
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	w.Header().Set("X-Total-Count", strconv.Itoa(total))
 	writeJSON(w, http.StatusOK, list)
 }
 
@@ -667,30 +734,9 @@ func (s *Server) getDevice(w http.ResponseWriter, r *http.Request) {
 	latest, _ := s.Plat.LatestTelemetry(id)
 	events, _ := s.Plat.ListEvents(0, id, "", 0, 0, 20)
 	product, _ := s.Plat.GetProduct(d.ProductPK)
-	dl := protocol.DialectFor(d.TopicStyle)
-	username := dl.CredsUsername(d.ProductID, d.DeviceID, "")
-	note := dl.ConnectNote()
-	var session *models.MQTTClient
-	if username != "" {
-		session = s.Plat.MQTTClientByUser(username)
-	} else {
-		// ThingsBoard sessions connect with the raw token as the username.
-		session = s.Plat.MQTTClientByTokenPrefix(d.TokenPrefix)
-	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"device": d, "product": product, "reported": reported, "desired": desired, "latest_telemetry": latest, "recent_events": events,
-		"connection": map[string]any{
-			"client_id":      username,
-			"username":       username,
-			"broker_host":    s.Plat.Cfg.Platform.BrokerHostPublic,
-			"broker_port":    s.Plat.Cfg.MQTT.PublicPort(),
-			"broker_ws_url":  s.Plat.Cfg.MQTT.WSPublicURL(s.Plat.Cfg.Platform.BrokerHostPublic),
-			"broker_ws_port": s.Plat.Cfg.MQTT.WSPublicPort(),
-			"topic_style":    d.TopicStyle,
-			"token_prefix":   d.TokenPrefix,
-			"note":           note,
-			"mqtt_session":   session,
-		},
+		"connection": s.Plat.DeviceConnectionInfo(d),
 	})
 }
 
@@ -732,13 +778,22 @@ func (s *Server) rotateToken(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, err.Error())
 		return
 	}
-	creds, err := s.Plat.RotateDeviceToken(id)
+	// The body is optional. dtls_psk: true turns on the device's DTLS-PSK key (kept on for later rotations).
+	var req struct {
+		DTLSPSK bool `json:"dtls_psk"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		writeErr(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+	creds, err := s.Plat.RotateDeviceTokenWithDTLSPSK(id, req.DTLSPSK)
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	uid := userFrom(r).ID
-	s.Plat.Audit(accountFrom(r.Context()), &uid, "user", "rotate_token", "device", strconv.FormatInt(id, 10), nil)
+	s.Plat.Audit(accountFrom(r.Context()), &uid, "user", "rotate_token", "device", strconv.FormatInt(id, 10),
+		map[string]any{"dtls_psk": req.DTLSPSK})
 	writeJSON(w, http.StatusOK, creds)
 }
 
@@ -1077,11 +1132,26 @@ func (s *Server) listAuditLog(w http.ResponseWriter, r *http.Request) {
 	if entityType == "" {
 		entityType = strings.TrimSpace(r.URL.Query().Get("type"))
 	}
-	list, err := s.Plat.ListAuditLog(accountFrom(r.Context()), action, entityType, limit)
+	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
+	userID, _ := strconv.ParseInt(r.URL.Query().Get("user_id"), 10, 64)
+	from, _ := strconv.ParseInt(r.URL.Query().Get("from"), 10, 64)
+	to, _ := strconv.ParseInt(r.URL.Query().Get("to"), 10, 64)
+	list, total, err := s.Plat.QueryAuditLog(services.AuditQuery{
+		AccountID:  accountFrom(r.Context()),
+		Action:     action,
+		EntityType: entityType,
+		UserID:     userID,
+		From:       from,
+		To:         to,
+		Search:     r.URL.Query().Get("q"),
+		Limit:      limit,
+		Offset:     offset,
+	})
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	w.Header().Set("X-Total-Count", strconv.Itoa(total))
 	writeJSON(w, http.StatusOK, list)
 }
 
@@ -1096,6 +1166,9 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
 		"mqtt_port":                s.Plat.Cfg.MQTT.PublicPort(),
 		"mqtt_ws_url":              s.Plat.Cfg.MQTT.WSPublicURL(s.Plat.Cfg.Platform.BrokerHostPublic),
 		"mqtt_ws_port":             s.Plat.Cfg.MQTT.WSPublicPort(),
+		"coap_enabled":             s.Plat.Cfg.CoAP.Enabled,
+		"coap_port":                s.Plat.Cfg.CoAP.PublicUDPPort(),
+		"coap_dtls_port":           s.Plat.Cfg.CoAP.PublicDTLSPortNum(),
 		"register_enabled":         s.Plat.Cfg.Register.Enabled,
 		"require_email_verify":     s.Plat.Cfg.Register.RequireVerify,
 		"google_enabled":           s.Plat.Cfg.GoogleEnabled(),

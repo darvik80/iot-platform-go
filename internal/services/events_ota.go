@@ -94,7 +94,8 @@ func (p *Platform) ListEvents(accountID int64, devicePK int64, severity string, 
 		FROM events e JOIN devices d ON d.id=e.device_pk JOIN products pr ON pr.id=d.product_pk WHERE e.ts>=? AND e.ts<=?`
 	args := []any{from, to}
 	if accountID > 0 {
-		q += ` AND pr.account_id=?`
+		// e.account_id (not the products join) so idx_events_account_ts applies.
+		q += ` AND e.account_id=?`
 		args = append(args, accountID)
 	}
 	if devicePK > 0 {
@@ -219,7 +220,8 @@ func (p *Platform) ListLogs(accountID int64, devicePK int64, level string, from,
 		args = append(args, to)
 	}
 	if accountID > 0 {
-		q += ` AND pr.account_id=?`
+		// l.account_id (not the products join) so idx_device_logs_account_id applies.
+		q += ` AND l.account_id=?`
 		args = append(args, accountID)
 	}
 	if devicePK > 0 {
@@ -267,7 +269,7 @@ func (p *Platform) HandleOTAVersion(d *models.Device, payload []byte) error {
 		v.Module = "main"
 	}
 	now := db.NowMS()
-	_, _ = p.DB.Exec(`UPDATE devices SET fw_version=?, updated_at=? WHERE id=?`, v.Version, now, d.ID)
+	p.execBestEffort(`UPDATE devices SET fw_version=?, updated_at=? WHERE id=?`, v.Version, now, d.ID)
 	d.FwVersion = v.Version
 	_ = p.MergeReported(d, map[string]any{"firmwareVersion": v.Version, "otaModule": v.Module})
 	return p.maybeAutoOTA(d, v.Version, v.Module)
@@ -310,7 +312,7 @@ func (p *Platform) HandleOTAProgress(d *models.Device, payload []byte) error {
 		status = "done"
 	}
 	now := db.NowMS()
-	_, _ = p.DB.Exec(`UPDATE ota_jobs SET status=?, step=?, description=?, updated_at=? WHERE device_pk=? AND status IN ('pending','running')`,
+	p.execBestEffort(`UPDATE ota_jobs SET status=?, step=?, description=?, updated_at=? WHERE device_pk=? AND status IN ('pending','running')`,
 		status, prog.Step, prog.Desc, now, d.ID)
 	p.emit(d.AccountID, "ota.progress", map[string]any{"device_id": d.ID, "step": prog.Step, "description": prog.Desc, "status": status})
 	p.publishRules(d.AccountSlug, d.ProductID, d.DeviceID, protocol.BusOTA, map[string]any{
@@ -696,7 +698,7 @@ func (p *Platform) flushPendingOTA(d *models.Device) {
 		if err := p.PushOTA(d, fw, false); err != nil {
 			continue
 		}
-		_, _ = p.DB.Exec(`UPDATE ota_jobs SET status='running', description='notified', updated_at=? WHERE id=?`, db.NowMS(), it.id)
+		p.execBestEffort(`UPDATE ota_jobs SET status='running', description='notified', updated_at=? WHERE id=?`, db.NowMS(), it.id)
 	}
 }
 
@@ -725,7 +727,7 @@ func (p *Platform) StartOTAJob(devicePK, firmwareID int64, force bool) (*models.
 			if err := p.PushOTA(d, fw, force); err != nil {
 				return nil, err
 			}
-			_, _ = p.DB.Exec(`UPDATE ota_jobs SET status='running', description='notified', updated_at=? WHERE id=?`, now, existing)
+			p.execBestEffort(`UPDATE ota_jobs SET status='running', description='notified', updated_at=? WHERE id=?`, now, existing)
 			job.Status = "running"
 			job.Description = "notified"
 		}
@@ -744,7 +746,7 @@ func (p *Platform) StartOTAJob(devicePK, firmwareID int64, force bool) (*models.
 	if err := p.PushOTA(d, fw, force); err != nil {
 		return nil, err
 	}
-	_, _ = p.DB.Exec(`UPDATE ota_jobs SET status='running', description='notified', updated_at=? WHERE id=?`, db.NowMS(), id)
+	p.execBestEffort(`UPDATE ota_jobs SET status='running', description='notified', updated_at=? WHERE id=?`, db.NowMS(), id)
 	job.Status = "running"
 	job.Description = "notified"
 	return job, nil
@@ -805,7 +807,7 @@ func (p *Platform) PushOTA(d *models.Device, fw *models.OTAFirmware, force bool)
 		"sha256": fw.SHA256, "signMethod": fw.SignMethod, "sign": fw.Sign, "force": force,
 	}
 	b, _ := json.Marshal(body)
-	if p.Pub == nil {
+	if p.Pub == nil && p.CoAP == nil {
 		return errors.New("mqtt not connected")
 	}
 	return p.publishDown(d, protocol.CapOTA, protocol.OpUpdate, b)
@@ -818,9 +820,9 @@ func (p *Platform) CancelOTA(d *models.Device, module, reason string) error {
 	body := map[string]any{"module": module, "reason": reason}
 	b, _ := json.Marshal(body)
 	now := db.NowMS()
-	_, _ = p.DB.Exec(`UPDATE ota_jobs SET status='cancelled', step=-4, description=?, updated_at=? WHERE device_pk=? AND status IN ('pending','running')`,
+	p.execBestEffort(`UPDATE ota_jobs SET status='cancelled', step=-4, description=?, updated_at=? WHERE device_pk=? AND status IN ('pending','running')`,
 		reason, now, d.ID)
-	if p.Pub == nil {
+	if p.Pub == nil && p.CoAP == nil {
 		return errors.New("mqtt not connected")
 	}
 	return p.publishDown(d, protocol.CapOTA, protocol.OpCancel, b)

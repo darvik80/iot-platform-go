@@ -95,6 +95,9 @@ The guiding principle: **one process, one binary, zero external SaaS**.
 | F-302 | RPC console in dashboard: auto-populate methods from product schema + live `rpc-list` | P0 | ✅ |
 | F-303 | RPC history stored per device | P1 | ✅ |
 | F-304 | Correlation via JSON `id` field; success = `code: 0` | P0 | ✅ |
+| F-305 | Device **Applets** tab when `reported.features` contains `applets`: List / Console / Install for ESP32 and STM32 | P0 | ✅ |
+| F-306 | Nested applet config forms from `manifest.properties` (`object`/`array`/`time`/`timezone`/…) | P0 | ✅ |
+| F-307 | Lua source editor in Details when `manifest.ui` has panel `editor` or `lang=lua` (`source-*`, ≤ 16 KiB) | P1 | ✅ |
 
 ### 5.4 OTA Firmware Updates
 
@@ -129,7 +132,7 @@ The guiding principle: **one process, one binary, zero external SaaS**.
 | F-603 | **Device plugins**: in-process per-device automations (LED garland, schedule) with RPC callbacks | P0 | ✅ |
 | F-604 | LED garland plugin: WS2812 strip control with effects, quiet hours, night-light windows | P1 | ✅ |
 | F-605 | Schedule plugin: fire device RPC at configurable local times and weekdays | P1 | ✅ |
-| F-606 | Node-RED automation page embedded as iframe in the dashboard | P1 | ✅ |
+| F-606 | Node-RED / external automation via rules bus + external-plugin MQTT credentials (no embedded editor) | P1 | ✅ |
 | F-607 | Plugin extensibility: Go builtin plugins via `Register()` + `init()` pattern | P2 | ✅ |
 
 ### 5.7 MQTT Broker
@@ -139,7 +142,7 @@ The guiding principle: **one process, one binary, zero external SaaS**.
 | F-701 | Embedded MQTT broker (mochi-mqtt) in the platform process — no external broker required | P0 | ✅ |
 | F-702 | Device ACL scoped to `{product}.{device}` identity (up/down topics only) | P0 | ✅ |
 | F-703 | Optional MQTT-over-WebSocket listener | P2 | ✅ |
-| F-707 | Optional MQTT over TLS listener (`:8883`, optional mTLS via `MQTT_TLS_CA`) | P1 | ✅ |
+| F-707 | Optional MQTT over TLS listener (`:8883`, optional mTLS via `MQTT_TLS_CLIENT_AUTH=require`) | P1 | ✅ |
 | F-704 | LWT-based presence detection (online/offline) | P0 | ✅ |
 | F-705 | MQTT monitoring page: live sessions, broker event trail (auth, connect, ACL, ingest) | P0 | ✅ |
 | F-706 | NTP sync: device sends time request, platform responds with `serverRecvTime` / `serverSendTime` | P1 | ✅ |

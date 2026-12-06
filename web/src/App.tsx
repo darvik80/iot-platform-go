@@ -30,7 +30,7 @@ function lazy<T extends ComponentType<object>>(load: () => Promise<{ default: T 
 const OverviewPage = lazy(() => import('./pages/OverviewPage').then((m) => ({ default: m.OverviewPage })));
 const MonitoringPage = lazy(() => import('./pages/MonitoringPage').then((m) => ({ default: m.MonitoringPage })));
 const DeviceGroupsPage = lazy(() => import('./pages/DeviceGroupsPage').then((m) => ({ default: m.DeviceGroupsPage })));
-const MqttPage = lazy(() => import('./pages/MqttPage').then((m) => ({ default: m.MqttPage })));
+const TransportPage = lazy(() => import('./pages/TransportPage').then((m) => ({ default: m.TransportPage })));
 const DevicesPage = lazy(() => import('./pages/DevicesPage').then((m) => ({ default: m.DevicesPage })));
 const DeviceDetailPage = lazy(() => import('./pages/DeviceDetailPage').then((m) => ({ default: m.DeviceDetailPage })));
 const ProductsPage = lazy(() => import('./pages/ProductsPage').then((m) => ({ default: m.ProductsPage })));
@@ -41,7 +41,6 @@ const AuditLogPage = lazy(() => import('./pages/AuditLogPage').then((m) => ({ de
 const DocsPage = lazy(() => import('./pages/DocsPage').then((m) => ({ default: m.DocsPage })));
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 const AccountSettingsPage = lazy(() => import('./pages/AccountSettingsPage').then((m) => ({ default: m.AccountSettingsPage })));
-const UsersPage = lazy(() => import('./pages/UsersPage').then((m) => ({ default: m.UsersPage })));
 const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
 const SetupPage = lazy(() => import('./pages/SetupPage').then((m) => ({ default: m.SetupPage })));
 const InviteAcceptPage = lazy(() => import('./pages/InviteAcceptPage').then((m) => ({ default: m.InviteAcceptPage })));
@@ -75,7 +74,10 @@ export default function App() {
           <Route path="/" element={<OverviewPage />} />
           <Route path="/monitoring" element={<MonitoringPage />} />
           <Route path="/device-groups" element={<DeviceGroupsPage />} />
-          <Route path="/mqtt" element={<MqttPage />} />
+          <Route path="/transport" element={<TransportPage />} />
+          {/* Old per-protocol pages now live as tabs of /transport; keep the links working. */}
+          <Route path="/mqtt" element={<Navigate to="/transport?tab=mqtt" replace />} />
+          <Route path="/coap" element={<Navigate to="/transport?tab=coap" replace />} />
           <Route path="/devices" element={<DevicesPage />} />
           <Route path="/devices/:id" element={<DeviceDetailPage />} />
           <Route path="/products" element={<ProductsPage />} />
@@ -87,7 +89,7 @@ export default function App() {
           <Route path="/docs" element={<DocsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/settings/account" element={<AccountSettingsPage />} />
-          <Route path="/users" element={<UsersPage />} />
+          <Route path="/users" element={<Navigate to="/settings/account?tab=members" replace />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

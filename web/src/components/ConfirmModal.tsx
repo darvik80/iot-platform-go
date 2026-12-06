@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useT } from '../i18n/I18nContext';
 
 interface Props {
@@ -5,11 +6,13 @@ interface Props {
   confirmLabel?: string;
   cancelLabel?: string;
   danger?: boolean;
+  // Optional content under the message, e.g. a checkbox for the action.
+  extra?: ReactNode;
   onConfirm: () => void;
   onCancel: () => void;
 }
 
-export function ConfirmModal({ message, confirmLabel, cancelLabel, danger, onConfirm, onCancel }: Props) {
+export function ConfirmModal({ message, confirmLabel, cancelLabel, danger, extra, onConfirm, onCancel }: Props) {
   const t = useT();
   return (
     <>
@@ -23,6 +26,7 @@ export function ConfirmModal({ message, confirmLabel, cancelLabel, danger, onCon
             </div>
             <div className="modal-body">
               <p className="mb-0">{message}</p>
+              {extra}
             </div>
             <div className="modal-footer">
               <button type="button" className="btn btn-outline-secondary btn-sm" onClick={onCancel}>

@@ -24,19 +24,26 @@ type Device struct {
 	AccessTokenHash string   `json:"-"`
 	TokenPrefix     string   `json:"token_prefix"`
 	Status          string   `json:"status"`
-	LastSeenAt      *int64   `json:"last_seen_at"`
-	LastIP          string   `json:"last_ip"`
-	FwVersion       string   `json:"fw_version"`
-	TopicStyle      string   `json:"topic_style"`
-	AlinkSecret     string   `json:"alink_secret,omitempty"`
-	AutoOTA         bool     `json:"auto_ota"`
-	CollectLogs     bool     `json:"collect_logs"`
-	LogLevel        string   `json:"log_level,omitempty"`
-	Enabled         bool     `json:"enabled"`
-	AccountID       int64    `json:"account_id"`
-	AccountSlug     string   `json:"account_slug,omitempty"`
-	CreatedAt       int64    `json:"created_at"`
-	UpdatedAt       int64    `json:"updated_at"`
+	// Transports lists the live sessions ("mqtt", "coap"). Filled by the device
+	// list query only; not stored.
+	Transports  []string `json:"transports,omitempty"`
+	LastSeenAt  *int64   `json:"last_seen_at"`
+	LastIP      string   `json:"last_ip"`
+	FwVersion   string   `json:"fw_version"`
+	TopicStyle  string   `json:"topic_style"`
+	AlinkSecret string   `json:"alink_secret,omitempty"`
+	// DTLSPSK is the separate 32-byte DTLS-PSK key (hex). It is never part of
+	// device JSON: the key is returned once, in the credentials of create and rotate.
+	DTLSPSK        string `json:"-"`
+	DTLSPSKEnabled bool   `json:"dtls_psk_enabled"`
+	AutoOTA        bool   `json:"auto_ota"`
+	CollectLogs    bool   `json:"collect_logs"`
+	LogLevel       string `json:"log_level,omitempty"`
+	Enabled        bool   `json:"enabled"`
+	AccountID      int64  `json:"account_id"`
+	AccountSlug    string `json:"account_slug,omitempty"`
+	CreatedAt      int64  `json:"created_at"`
+	UpdatedAt      int64  `json:"updated_at"`
 }
 
 type DeviceProvisionWiFi struct {
@@ -66,7 +73,7 @@ type DeviceCredentials struct {
 	DeviceID     string           `json:"device_id"`
 	AccessToken  string           `json:"access_token"`
 	DeviceSecret string           `json:"device_secret,omitempty"` // alink style: the HMAC secret (password equivalent)
-	Username     string           `json:"username"` // MQTT user = {product}.{device}, alink = {device}&{product}
+	Username     string           `json:"username"`                // MQTT user = {product}.{device}, alink = {device}&{product}
 	ClientID     string           `json:"client_id"`
 	BrokerHost   string           `json:"broker_host"`
 	BrokerPort   int              `json:"broker_port"`
@@ -75,6 +82,19 @@ type DeviceCredentials struct {
 	TopicStyle   string           `json:"topic_style"`
 	Snippet      string           `json:"snippet"`
 	Provision    *DeviceProvision `json:"provision,omitempty"`
+	// DTLS is the CoAP-over-DTLS (PSK) identity for this device. Present only
+	// when CoAP is enabled; PSK is shown once, like the access token.
+	DTLS *DTLSCredentials `json:"dtls,omitempty"`
+}
+
+// DTLSCredentials are the pre-shared key credentials for coaps:// (CoAP over DTLS).
+type DTLSCredentials struct {
+	Host     string `json:"host"`
+	Identity string `json:"identity"`  // PSK identity = {product}.{device}
+	PSK      string `json:"psk"`       // pre-shared key: alink secret, or SHA-256 hex of the access token
+	UDPPort  int    `json:"udp_port"`  // plain CoAP (token in query)
+	DTLSPort int    `json:"dtls_port"` // CoAP over DTLS with PSK
+	URI      string `json:"uri"`       // coaps://host:dtls_port
 }
 
 type TelemetrySample struct {
@@ -216,6 +236,38 @@ type MQTTStatus struct {
 	ClientCount int          `json:"client_count"`
 	Clients     []MQTTClient `json:"clients"`
 	Events      []MQTTEvent  `json:"events"`
+}
+
+type CoAPClient struct {
+	DevicePK   int64    `json:"device_pk"`
+	AccountID  int64    `json:"-"`
+	ProductID  string   `json:"product_id"`
+	DeviceID   string   `json:"device_id"`
+	Remote     string   `json:"remote,omitempty"`
+	Observers  []string `json:"observers,omitempty"`
+	Queued     int      `json:"queued"`
+	LastSeenAt int64    `json:"last_seen_at"`
+}
+
+type CoAPEvent struct {
+	TS        int64  `json:"ts"`
+	AccountID int64  `json:"-"`
+	Level     string `json:"level"`
+	Kind      string `json:"kind"`
+	Device    string `json:"device,omitempty"`
+	Remote    string `json:"remote,omitempty"`
+	Resource  string `json:"resource,omitempty"`
+	Message   string `json:"message,omitempty"`
+	Bytes     int    `json:"bytes,omitempty"`
+}
+
+type CoAPStatus struct {
+	Listening   bool         `json:"listening"`
+	UDPAddr     string       `json:"udp_addr,omitempty"`
+	DTLSAddr    string       `json:"dtls_addr,omitempty"`
+	ClientCount int          `json:"client_count"`
+	Clients     []CoAPClient `json:"clients"`
+	Events      []CoAPEvent  `json:"events"`
 }
 
 type PluginInfo struct {

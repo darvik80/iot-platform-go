@@ -1,23 +1,115 @@
-import { NavLink, Outlet } from 'react-router-dom';
+import { Link, NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { useLang, useT } from '../i18n/I18nContext';
+import { useTheme } from '../theme/ThemeContext';
 import { UserAvatar } from '../components/UserAvatar';
 import { api } from '../api/client';
 import { errorMsg, useToast } from '../components/Toast';
 
-const NAV: [string, string][] = [
-  ['/', 'nav.overview'],
-  ['/mqtt', 'nav.mqtt'],
-  ['/products', 'nav.products'],
-  ['/devices', 'nav.devices'],
-  ['/device-groups', 'nav.deviceGroups'],
-  ['/monitoring', 'nav.monitoring'],
-  ['/events', 'nav.events'],
-  ['/ota', 'nav.ota'],
-  ['/docs', 'nav.docs'],
-  ['/settings', 'nav.settings'],
+type NavEntry = { to: string; label: string; adminOnly?: boolean };
+type NavGroup = { heading?: string; icon?: ReactNode; items: NavEntry[] };
+
+// Small inline icons for section headings (same stroke style as the mobile menu button).
+const iconProps = {
+  width: 14,
+  height: 14,
+  viewBox: '0 0 24 24',
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 2,
+  strokeLinecap: 'round' as const,
+  strokeLinejoin: 'round' as const,
+  'aria-hidden': true,
+};
+const DevicesIcon = () => (
+  <svg {...iconProps}>
+    <rect x="5" y="5" width="14" height="14" rx="2" />
+    <path d="M9 1v4M15 1v4M9 19v4M15 19v4M1 9h4M1 15h4M19 9h4M19 15h4" />
+  </svg>
+);
+const MonitoringIcon = () => (
+  <svg {...iconProps}>
+    <polyline points="3 12 7 12 10 5 14 19 17 12 21 12" />
+  </svg>
+);
+const AdminIcon = () => (
+  <svg {...iconProps}>
+    <path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" />
+  </svg>
+);
+
+// Sidebar sections. Empty groups (e.g. admin-only ones for viewers) are hidden.
+const NAV_GROUPS: NavGroup[] = [
+  { items: [{ to: '/', label: 'nav.overview' }] },
+  {
+    heading: 'nav.group.devices',
+    icon: <DevicesIcon />,
+    items: [
+      { to: '/devices', label: 'nav.devices' },
+      { to: '/device-groups', label: 'nav.deviceGroups' },
+      { to: '/products', label: 'nav.products' },
+      { to: '/ota', label: 'nav.ota' },
+    ],
+  },
+  {
+    heading: 'nav.group.monitoring',
+    icon: <MonitoringIcon />,
+    items: [
+      { to: '/monitoring', label: 'nav.monitoring' },
+      { to: '/transport', label: 'nav.transport' },
+      { to: '/events', label: 'nav.events' },
+    ],
+  },
+  {
+    heading: 'nav.group.administration',
+    icon: <AdminIcon />,
+    items: [
+      { to: '/settings/account', label: 'nav.account', adminOnly: true },
+      { to: '/audit', label: 'nav.auditLog', adminOnly: true },
+    ],
+  },
+  { items: [{ to: '/settings', label: 'nav.settings' }] },
 ];
+
+// Docs live in the top bar, next to the user menu, not in the section list.
+function DocsLink() {
+  const t = useT();
+  return (
+    <NavLink
+      to="/docs"
+      className={({ isActive }) => `btn btn-sm ${isActive ? 'btn-secondary' : 'btn-outline-secondary'}`}
+    >
+      {t('nav.docs')}
+    </NavLink>
+  );
+}
+
+function ThemeToggleButton() {
+  const { effective, toggleTheme } = useTheme();
+  const t = useT();
+  return (
+    <button
+      type="button"
+      className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center justify-content-center"
+      onClick={toggleTheme}
+      title={t('widget.theme')}
+      aria-label={t('widget.theme')}
+      style={{ width: 31, height: 31, padding: 0 }}
+    >
+      {effective === 'dark' ? (
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+        </svg>
+      ) : (
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+        </svg>
+      )}
+    </button>
+  );
+}
 
 function AccountSwitcher() {
   const { memberships, activeAccountId, switchAccount } = useAuth();
@@ -35,7 +127,7 @@ function AccountSwitcher() {
         <span className={`ms-1 ${open ? 'rotate-180' : ''}`} style={{ transition: 'transform .15s' }}>&#9662;</span>
       </button>
       {open && (
-        <div className="position-absolute bottom-100 start-0 end-0 mb-1 p-1 rounded border border-secondary bg-dark" style={{ zIndex: 1050 }}>
+        <div className="position-absolute bottom-100 start-0 end-0 mb-1 p-1 rounded surface-panel shadow" style={{ zIndex: 1050 }}>
           {memberships.map((m) => (
             <button
               key={m.account_id}
@@ -58,12 +150,10 @@ function AccountSwitcher() {
 function NavItems({ onNavigate }: { onNavigate?: () => void }) {
   const t = useT();
   const { activeMembership } = useAuth();
-  const items = [...NAV];
-  if (activeMembership?.role === 'admin') {
-    items.splice(items.length - 2, 0, ['/users', 'nav.users']);
-    items.splice(items.length - 2, 0, ['/settings/account', 'nav.account']);
-    items.splice(items.length - 2, 0, ['/audit', 'nav.auditLog']);
-  }
+  const isAdmin = activeMembership?.role === 'admin';
+  const groups = NAV_GROUPS
+    .map((g) => ({ ...g, items: g.items.filter((i) => !i.adminOnly || isAdmin) }))
+    .filter((g) => g.items.length > 0);
   const isSuspended = activeMembership?.account_status === 'suspended';
   return (
     <>
@@ -73,17 +163,34 @@ function NavItems({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       )}
       <AccountSwitcher />
-      <nav className="nav flex-column gap-1 flex-grow-1 mt-2">
-        {items.map(([to, labelKey]) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={to === '/'}
-            className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
-            onClick={onNavigate}
-          >
-            {t(labelKey)}
-          </NavLink>
+      <nav className="flex-grow-1 mt-2">
+        {groups.map((group, index) => (
+          <div key={index} className={`nav-group mb-2${group.heading ? ' border-top border-secondary pt-2 mt-3' : ''}`}>
+            {group.heading && (
+              <div
+                className="fw-semibold text-uppercase text-light px-2 mb-1"
+                style={{ fontSize: '0.72rem', letterSpacing: '.1em', opacity: 0.7, cursor: 'default', userSelect: 'none' }}
+              >
+                <span className="d-inline-flex align-items-center gap-2">
+                  {group.icon}
+                  {t(group.heading)}
+                </span>
+              </div>
+            )}
+            <div className="nav flex-column gap-1">
+              {group.items.map(({ to, label }) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  end={to === '/'}
+                  className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
+                  onClick={onNavigate}
+                >
+                  {t(label)}
+                </NavLink>
+              ))}
+            </div>
+          </div>
         ))}
       </nav>
     </>
@@ -104,6 +211,7 @@ function SuspendedBanner() {
 function UserWidget() {
   const t = useT();
   const { lang, setLang } = useLang();
+  const { theme, setTheme } = useTheme();
   const { user, logout, activeMembership, refreshMe } = useAuth();
   const toast = useToast();
   const [open, setOpen] = useState(false);
@@ -169,6 +277,18 @@ function UserWidget() {
               <AccountSwitcher />
             </div>
 
+            {activeMembership?.role === 'admin' && (
+              <div className="px-3 py-2 border-bottom border-secondary">
+                <Link
+                  to="/settings/account"
+                  className="btn btn-sm btn-outline-secondary w-100 text-start"
+                  onClick={() => setOpen(false)}
+                >
+                  {t('nav.account')}
+                </Link>
+              </div>
+            )}
+
             {/* Language */}
             <div className="px-3 py-2 border-bottom border-secondary">
               <div className="small muted mb-1">{t('widget.language')}</div>
@@ -187,6 +307,23 @@ function UserWidget() {
                 >
                   RU
                 </button>
+              </div>
+            </div>
+
+            {/* Theme */}
+            <div className="px-3 py-2 border-bottom border-secondary">
+              <div className="small muted mb-1">{t('widget.theme')}</div>
+              <div className="btn-group btn-group-sm w-100">
+                {(['dark', 'light', 'system'] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    className={`btn ${theme === mode ? 'btn-primary' : 'btn-outline-secondary'}`}
+                    onClick={() => setTheme(mode)}
+                  >
+                    {t(mode === 'dark' ? 'widget.themeDark' : mode === 'light' ? 'widget.themeLight' : 'widget.themeSystem')}
+                  </button>
+                ))}
               </div>
             </div>
 
@@ -243,9 +380,11 @@ export function AppShell() {
         <NavItems />
       </aside>
 
-      <div className="flex-grow-1 d-flex flex-column min-vh-100">
+      <div className="flex-grow-1 d-flex flex-column min-vh-100" style={{ minWidth: 0 }}>
         {/* Desktop top bar */}
-        <header className="top-bar d-none d-md-flex align-items-center justify-content-end px-3 py-2 border-bottom border-secondary">
+        <header className="top-bar d-none d-md-flex align-items-center justify-content-end gap-2 px-3 py-2 border-bottom border-secondary">
+          <DocsLink />
+          <ThemeToggleButton />
           <UserWidget />
         </header>
 
@@ -265,10 +404,12 @@ export function AppShell() {
               <line x1="3" y1="18" x2="21" y2="18" />
             </svg>
           </button>
-          <div className="brand flex-grow-1">
+          <div className="brand flex-grow-1 text-truncate">
             <img className="brand-mark" src="/favicon.svg" alt="" />
             Cogitor <span>IoT</span>
           </div>
+          <DocsLink />
+          <ThemeToggleButton />
           <UserWidget />
         </header>
 
@@ -280,13 +421,13 @@ export function AppShell() {
         </main>
       </div>
 
-      <div className="offcanvas offcanvas-start text-bg-dark" tabIndex={-1} id="mobileNav">
-        <div className="offcanvas-header">
+      <div className="offcanvas offcanvas-start surface-panel border-0 border-end" tabIndex={-1} id="mobileNav">
+        <div className="offcanvas-header border-bottom border-secondary">
           <h5 className="offcanvas-title brand">
             <img className="brand-mark" src="/favicon.svg" alt="" />
             Cogitor <span>IoT</span>
           </h5>
-          <button type="button" className="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Close" />
+          <button type="button" className="btn-close" data-bs-dismiss="offcanvas" aria-label="Close" />
         </div>
         <div className="offcanvas-body d-flex flex-column">
           <NavItems onNavigate={() => {

@@ -46,6 +46,14 @@ type MQTTSession interface {
 	Status() models.MQTTStatus
 }
 
+// DownlinkSink receives server-to-device downlinks for non-MQTT transports
+// (such as CoAP Observe + polling).
+type DownlinkSink interface {
+	DeliverDownlink(d *models.Device, capability, operation string, payload []byte) bool
+	DropDevice(devicePK int64)
+	Status() models.CoAPStatus
+}
+
 // Hub delivers dashboard events. accountID 0 means platform-wide (platform admin only).
 type Hub interface {
 	Broadcast(accountID int64, event string, data any)
@@ -55,6 +63,7 @@ type Platform struct {
 	DB   *db.DB
 	Cfg  config.Config
 	MQTT MQTTSession
+	CoAP DownlinkSink
 	Pub  Publisher
 	Hub  Hub
 	Log  *slog.Logger
@@ -88,13 +97,20 @@ func (p *Platform) SetPublisher(pub Publisher)   { p.Pub = pub }
 func (p *Platform) SetMQTTSession(s MQTTSession) { p.MQTT = s }
 func (p *Platform) SetHub(h Hub)                 { p.Hub = h }
 
+func (p *Platform) CoAPStatus() models.CoAPStatus {
+	if p.CoAP == nil {
+		return models.CoAPStatus{Clients: []models.CoAPClient{}, Events: []models.CoAPEvent{}}
+	}
+	return p.CoAP.Status()
+}
+
 const deviceSelect = `SELECT d.id, d.product_pk, pr.product_id, d.device_id, d.name, d.description, d.tags,
 	       d.access_token_hash, d.token_prefix, d.status, d.last_seen_at, d.last_ip, d.fw_version,
 	       d.topic_style, d.alink_secret, COALESCE(d.auto_ota,1),
 	       COALESCE((SELECT value_json FROM device_attributes_desired WHERE device_pk = d.id AND key = 'logsEnabled'), 'false'),
 	       COALESCE((SELECT value_json FROM device_attributes_desired WHERE device_pk = d.id AND key = 'logLevel'), ''),
 	       d.enabled, COALESCE(pr.account_id,0), COALESCE(a.slug,''),
-	       d.created_at, d.updated_at
+	       d.created_at, d.updated_at, COALESCE(d.dtls_psk,'')
 	FROM devices d JOIN products pr ON pr.id = d.product_pk LEFT JOIN accounts a ON a.id = pr.account_id`
 
 func (p *Platform) ReloadDeviceMaps() error {
@@ -238,7 +254,14 @@ func (p *Platform) ObserveTopicStyle(d *models.Device, style string) {
 
 // publishDown sends a downlink to exactly one device (QoS 1, not retained).
 func (p *Platform) publishDown(d *models.Device, capability, operation string, payload []byte) error {
+	coapDelivered := false
+	if p.CoAP != nil {
+		coapDelivered = p.CoAP.DeliverDownlink(d, capability, operation, payload)
+	}
 	if p.Pub == nil {
+		if coapDelivered {
+			return nil
+		}
 		return errors.New("mqtt publisher not ready")
 	}
 	dl := protocol.DialectFor(d.TopicStyle)
@@ -327,60 +350,6 @@ type AuditEntry struct {
 	CreatedAt  int64   `json:"created_at"`
 }
 
-// ListAuditLog returns the most recent audit entries for the given account,
-// optionally filtered by action and/or entity_type.
-func (p *Platform) ListAuditLog(accountID int64, action, entityType string, limit int) ([]AuditEntry, error) {
-	if limit <= 0 || limit > 500 {
-		limit = 100
-	}
-	q := `SELECT a.id, a.user_id, COALESCE(u.login,'') AS user_login, a.actor_kind, a.action, a.entity_type, a.entity_id, a.detail_json, a.created_at
-		FROM audit_log a LEFT JOIN users u ON u.id = a.user_id`
-	var conds []string
-	var args []any
-	if accountID > 0 {
-		conds = append(conds, `a.account_id=?`)
-		args = append(args, accountID)
-	}
-	if action != "" {
-		conds = append(conds, `a.action=?`)
-		args = append(args, action)
-	}
-	if entityType != "" {
-		conds = append(conds, `a.entity_type=?`)
-		args = append(args, entityType)
-	}
-	if len(conds) > 0 {
-		q += ` WHERE ` + strings.Join(conds, ` AND `)
-	}
-	q += ` ORDER BY a.created_at DESC, a.id DESC LIMIT ?`
-	args = append(args, limit)
-	rows, err := p.DB.Query(q, args...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []AuditEntry
-	for rows.Next() {
-		var e AuditEntry
-		var uid sql.NullInt64
-		var dj sql.NullString
-		if err := rows.Scan(&e.ID, &uid, &e.UserLogin, &e.ActorKind, &e.Action, &e.EntityType, &e.EntityID, &dj, &e.CreatedAt); err != nil {
-			return nil, err
-		}
-		if uid.Valid {
-			e.UserID = &uid.Int64
-		}
-		if dj.Valid {
-			e.DetailJSON = &dj.String
-		}
-		out = append(out, e)
-	}
-	if out == nil {
-		out = []AuditEntry{}
-	}
-	return out, rows.Err()
-}
-
 func (p *Platform) RetentionLoop(ctx context.Context) {
 	t := time.NewTicker(1 * time.Hour)
 	defer t.Stop()
@@ -400,21 +369,26 @@ func (p *Platform) runRetention() {
 		return
 	}
 	cutoff := db.NowMS() - int64(days)*24*3600*1000
-	for _, table := range []struct{ name, col string }{
-		{"telemetry_samples", "ts"},
-		{"events", "ts"},
-		{"device_logs", "ts"},
-		{"ingest_dedup", "seen_at"},
-		{"attribute_history", "updated_at"},
+	for _, table := range []struct{ name, pk, col string }{
+		{"telemetry_samples", "id", "ts"},
+		{"events", "id", "ts"},
+		{"device_logs", "id", "ts"},
+		{"ingest_dedup", "device_pk, capability, fingerprint", "seen_at"},
+		{"attribute_history", "id", "updated_at"},
 	} {
-		p.deleteInBatches(table.name, table.col, cutoff)
+		p.deleteInBatches(table.name, table.pk, table.col, cutoff)
 	}
 }
 
-func (p *Platform) deleteInBatches(table, col string, cutoff int64) {
+func (p *Platform) deleteInBatches(table, pk, col string, cutoff int64) {
 	const batchSize = 1000
+	lhs := pk
+	if strings.Contains(pk, ",") {
+		lhs = "(" + pk + ")"
+	}
+	q := `DELETE FROM ` + table + ` WHERE ` + lhs + ` IN (SELECT ` + pk + ` FROM ` + table + ` WHERE ` + col + ` < ? LIMIT ?)`
 	for {
-		res, err := p.DB.Exec(`DELETE FROM `+table+` WHERE id IN (SELECT id FROM `+table+` WHERE `+col+` < ? LIMIT ?)`, cutoff, batchSize)
+		res, err := p.DB.Exec(q, cutoff, batchSize)
 		if err != nil {
 			if p.Log != nil {
 				p.Log.Warn("retention delete failed", "table", table, "err", err)
@@ -437,24 +411,78 @@ func nullInt64(n sql.NullInt64) *int64 {
 	return &v
 }
 
+const (
+	maxDeviceTags = 16
+	maxTagLen     = 64
+	// maxScopeDevices caps ResolveScope expansion used by monitoring alerts and
+	// widget queries so a broad tag/product cannot fan out into unbounded work.
+	maxScopeDevices = 500
+)
+
 func parseTags(s string) []string {
 	var tags []string
 	if s == "" {
 		return []string{}
 	}
 	_ = json.Unmarshal([]byte(s), &tags)
-	if tags == nil {
+	return normalizeTags(tags)
+}
+
+// normalizeTags trims, drops empties, dedupes, and caps count/length so tag
+// indexes stay bounded as fleets grow.
+func normalizeTags(tags []string) []string {
+	if len(tags) == 0 {
 		return []string{}
 	}
-	return tags
+	out := make([]string, 0, len(tags))
+	seen := make(map[string]struct{}, len(tags))
+	for _, raw := range tags {
+		tag := strings.TrimSpace(raw)
+		if tag == "" {
+			continue
+		}
+		if len(tag) > maxTagLen {
+			tag = tag[:maxTagLen]
+		}
+		if _, ok := seen[tag]; ok {
+			continue
+		}
+		seen[tag] = struct{}{}
+		out = append(out, tag)
+		if len(out) >= maxDeviceTags {
+			break
+		}
+	}
+	return out
 }
 
 func tagsJSON(tags []string) string {
-	if tags == nil {
-		tags = []string{}
-	}
+	tags = normalizeTags(tags)
 	b, _ := json.Marshal(tags)
 	return string(b)
+}
+
+// syncDeviceTags replaces the indexed tag rows for a device. devices.tags JSON
+// remains the API payload; this table is the lookup index.
+func (p *Platform) syncDeviceTags(accountID, deviceID int64, tags []string) error {
+	if accountID <= 0 || deviceID <= 0 {
+		return fmt.Errorf("invalid account or device for tag sync")
+	}
+	tags = normalizeTags(tags)
+	tx, err := p.DB.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`DELETE FROM device_tags WHERE device_id=?`, deviceID); err != nil {
+		return err
+	}
+	for _, tag := range tags {
+		if _, err := tx.Exec(`INSERT INTO device_tags(device_id, account_id, tag) VALUES(?,?,?)`, deviceID, accountID, tag); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func scanDevice(row interface{ Scan(dest ...any) error }) (*models.Device, error) {
@@ -464,16 +492,18 @@ func scanDevice(row interface{ Scan(dest ...any) error }) (*models.Device, error
 	var alinkSecret sql.NullString
 	var lastSeen sql.NullInt64
 	var enabled, autoOTA int
-	var logsEnabledJSON, logLevelJSON string
+	var logsEnabledJSON, logLevelJSON, dtlsPSK string
 	err := row.Scan(&d.ID, &d.ProductPK, &d.ProductID, &d.DeviceID, &d.Name, &d.Description, &tags,
 		&tokenHash, &d.TokenPrefix, &d.Status, &lastSeen, &d.LastIP, &d.FwVersion, &d.TopicStyle, &alinkSecret, &autoOTA, &logsEnabledJSON, &logLevelJSON, &enabled,
-		&d.AccountID, &d.AccountSlug, &d.CreatedAt, &d.UpdatedAt)
+		&d.AccountID, &d.AccountSlug, &d.CreatedAt, &d.UpdatedAt, &dtlsPSK)
 	if err != nil {
 		return nil, err
 	}
 	d.Tags = parseTags(tags)
 	d.AccessTokenHash = tokenHash.String
 	d.AlinkSecret = alinkSecret.String
+	d.DTLSPSK = dtlsPSK
+	d.DTLSPSKEnabled = dtlsPSK != ""
 	d.LastSeenAt = nullInt64(lastSeen)
 	d.AutoOTA = autoOTA == 1
 	d.CollectLogs = logsEnabledJSON == "true"

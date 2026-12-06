@@ -80,7 +80,7 @@ Details: [03-auth.md](03-auth.md).
 | GET | `/users` | platform admin | List all users |
 | PATCH | `/users/{id}` | admin | Update profile (`display_name`, `email`, `password` ≥ 8 chars). Account admins may edit themselves and users who belong only to their account; `role` / `disabled` — platform admin only |
 | DELETE | `/users/{id}` | platform admin | Delete user |
-| GET | `/audit-log?limit=` | admin | Audit log |
+| GET | `/audit-log?limit=&offset=&action=&entity_type=&user_id=&from=&to=&q=` | admin | Audit log, newest first. `limit` ≤ 500 (default 100). `from`/`to` are epoch ms. `q` is a case-sensitive-free substring match on detail, entity id and user login. Response header `X-Total-Count` gives the total |
 
 ---
 
@@ -131,7 +131,7 @@ Product schema details (methods, metrics, attributes): [09-product-schema.md](09
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/devices?product_id=&status=&q=` | List with filtering |
+| GET | `/devices?product_id=&group_id=&status=&q=&tag=&transport=&stale_secs=&sort=&dir=&limit=&offset=` | List with filtering and paging. `group_id` keeps the members of a device group (manual or dynamic scope). `transport` = `mqtt`, `coap` or `none` (no live session). `stale_secs` keeps devices not seen for that long (or never). `sort` = `device_id`, `name`, `product`, `status`, `fw_version`, `last_seen` or `updated`, with `dir=asc|desc`. Without `limit` all matches are returned; `limit` ≤ 1000. Each item has `transports` (`mqtt`, `coap`). Response header `X-Total-Count` gives the total |
 | POST | `/devices` | Create under a product of the active account. The pair `product_id.device_id` is the MQTT username, so it must be unique across the whole platform. Returns `credentials` **once** |
 | GET | `/devices/{id}` | Detail + attributes + latest telemetry |
 | PUT | `/devices/{id}` | Update metadata |
@@ -141,7 +141,7 @@ Product schema details (methods, metrics, attributes): [09-product-schema.md](09
 
 | Method | Path |
 |--------|------|
-| POST | `/devices/{id}/token/rotate` | Rotate token; returns new credentials **once**. Old MQTT session is disconnected |
+| POST | `/devices/{id}/token/rotate` | Rotate token; returns new credentials **once**. Optional body `{"dtls_psk": true}` also turns on the device's DTLS-PSK key (kept for later rotations). Old MQTT session is disconnected |
 | POST | `/devices/{id}/enable` | Enable device |
 | POST | `/devices/{id}/disable` | Disable; MQTT session is dropped |
 
@@ -345,9 +345,10 @@ The saved object has `id`, `account_id`, `name`, `version` (initially `1`) and `
 
 For `PUT /dashboards/{id}`, send `name`, the **current `version`**, and the **complete `widgets` array**. The update replaces all widgets and increments the version. On `409`, refetch the full dashboard, reapply edits and submit its new version. Never save a list summary as a full dashboard: its empty `widgets` would remove the layout.
 
-- Maximum 50 dashboards/account, 24 widgets/dashboard and 1–8 distinct `(device_id, key)` sources/widget. Widget IDs must be unique within a dashboard.
+- Maximum 50 dashboards/account, 24 widgets/dashboard and 1–8 distinct sources/widget. A pinned source is a `(device_id, key)` pair. A dashboard-filter source is `"repeat":"device"` with `device_id` `0` and no scope: the dashboard device filter expands it. Widget IDs must be unique within a dashboard.
 - `type`: `line`, `bar`, `stat`, `gauge`, `table`; `aggregation`: `avg`, `min`, `max`, `sum`, `last`; `width`: `6` or `12`.
 - `window_seconds`: `60..2678400` (31 days); gauge requires `min < max`; source colors are six-digit hex (`#RRGGBB`, default `#3d9cf0`).
+- Optional `unit` (≤16 characters), `decimals` (`0..6`), `section` (≤40 characters, groups panels in the UI) and up to four `thresholds` (`value` plus `#RRGGBB`). Threshold values must be finite and unique.
 - Use numeric sources for line/bar/gauge and numeric aggregates; `last` also supports boolean/text values in stat/table. The wizard enforces type compatibility; numeric API aggregates ignore non-numeric rows.
 - `/metrics` lists actual received telemetry keys (up to 1000/device), not product-schema declarations. `kind` is `number`, `boolean` or `text`; `last_seen` is receive time in Unix milliseconds.
 
@@ -363,9 +364,13 @@ For `PUT /dashboards/{id}`, send `name`, the **current `version`**, and the **co
     "window_seconds": 3600, "aggregation": "avg", "width": 6, "min": 0, "max": 100
   },
   "from": 1700000000000,
-  "to": 1700003600000
+  "to": 1700003600000,
+  "device_ids": [1, 2],
+  "window_seconds": 3600
 }
 ```
+
+`device_ids` is optional, at most 32 ids from this account. Pinned sources outside the set are omitted. A `repeat: "device"` source expands to those ids (or to every device in the account when the filter is omitted; more than 32 devices then requires a filter). Unknown ids are ignored. One query returns at most 64 series. A `repeat: "device"` series is labeled `Device: metric` even for a single device. When one source expands to several devices, each series is colored by device and devices with no samples in the window are omitted. A single pinned source with no samples still returns `points: []`. `window_seconds` overrides the widget window for this query when `from` and `to` are omitted; it is not saved. The dashboard UI stores the same filter in the page query: `dashboard`, `devices`, `range=now-6h` (or `from`/`to` unix milliseconds).
 
 Illustrative `200` response when samples exist:
 
@@ -491,6 +496,7 @@ Root-level (not under `/api/v1`) unless the path says otherwise.
 |--------|------|------|-------------|
 | GET | `/metrics` | public | Prometheus metrics |
 | GET | `/api/v1/mqtt/ca.pem` | public | MQTT TLS CA certificate (404 if `MQTT_TLS_CA` is not set) |
+| POST | `/api/v1/mqtt/tls/regenerate` | platform admin | Reissue the MQTT TLS server certificate at `MQTT_TLS_CERT`/`KEY`/`CA`: `{ "hosts"?: [...], "new_ca"?: false }`. Keeps the names already on the certificate. `new_ca: true` creates a new CA that every device must trust. Restart the broker to apply |
 | any | `/mcp` | authenticated | Embedded MCP server (Streamable HTTP), see [10-mcp.md](10-mcp.md) |
 
 ### Setup wizard
@@ -502,7 +508,7 @@ Available only while the setup wizard is running (empty database on first start)
 | GET | `/api/v1/setup/state` | Current wizard state |
 | POST | `/api/v1/setup/step` | Save a wizard step |
 | POST | `/api/v1/setup/apply` | Apply configuration, create first account and admin |
-| POST | `/api/v1/setup/generate-tls` | Generate MQTT TLS `ca.pem`, `cert.pem`, `key.pem`: `{ "host"?, "dir"? }` |
+| POST | `/api/v1/setup/generate-tls` | Generate MQTT TLS `ca.pem`, `cert.pem`, `key.pem`: `{ "hosts"?: [...], "dir"? }` (`hosts`: every broker name for the certificate CN/SAN; `host` is still accepted) |
 
 ---
 

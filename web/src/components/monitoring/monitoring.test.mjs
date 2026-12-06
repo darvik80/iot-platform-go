@@ -5,13 +5,45 @@ import ts from 'typescript';
 import {
   AGGREGATIONS, CHANNEL_KINDS, MAX_SOURCES, MAX_WIDGETS, RULE_KINDS, WINDOWS, WIDGET_TYPES,
   acceptsMetric, accountRequest, channelPayload, chartDomain, createWidget, formatValue,
-  gaugePercent, latestPoint, lineSegments, monitoringPermissions, moveWidget, newWidgetID, numeric,
-  sourceId, validateChannel, validateRule, validateSources, validateWidget,
+  applyDashboardSearch, duplicateWidget, gaugePercent, hiddenByDeviceFilter, latestPoint, lineSegments, monitoringPermissions, monitoringQueryBody, moveWidget, newWidgetID, numeric, parseDashboardSearch, reorderWidgets, thresholdColor,
+  seriesDisplayColors, sourceId, spreadWidgetColors, validateChannel, validateRule, validateSources, validateWidget,
 } from '../../api/monitoring.ts';
 import { en } from '../../i18n/en.ts';
 import { ru } from '../../i18n/ru.ts';
 
 const source = (device_id = 1, key = 'temperature') => ({ device_id, key, label: `Device ${device_id}`, color: '#3d9cf0' });
+
+test('ESP series keep the metric color when the query paints the whole device one color', () => {
+  const board = widget({
+    sources: [
+      { ...source(0, 'cpuUsagePercent'), color: '#2563eb' },
+      { ...source(0, 'freeDram'), color: '#ea0628' },
+      { ...source(0, 'wifiRssi'), color: '#14b8a6' },
+    ],
+  });
+  const colors = seriesDisplayColors(board, [
+    { key: 'cpuUsagePercent', color: '#b69cff' },
+    { key: 'freeDram', color: '#b69cff' },
+    { key: 'wifiRssi', color: '#b69cff' },
+  ]);
+  assert.deepEqual(colors, ['#2563eb', '#ea0628', '#14b8a6']);
+  const fleet = seriesDisplayColors(widget({ sources: [source(0, 'cpuUsagePercent')] }), [
+    { key: 'cpuUsagePercent', color: '#b69cff' },
+    { key: 'cpuUsagePercent', color: '#b69cff' },
+  ]);
+  assert.equal(fleet[0], '#3d9cf0');
+  assert.notEqual(fleet[0], fleet[1]);
+});
+
+test('ESP widgets that share the default color are painted apart', () => {
+  const widgets = ['cpuUsagePercent', 'freeHeap', 'wifiRssi'].map((key, index) => widget({ id: `esp-${index}`, title: key, sources: [source(1, key)] }));
+  const painted = spreadWidgetColors(widgets);
+  const colors = painted.map(item => item.sources[0].color);
+  assert.equal(new Set(colors).size, 3);
+  assert.equal(colors[0], '#3d9cf0');
+  assert.equal(widgets[1].sources[0].color, '#3d9cf0');
+  assert.equal(painted[1].sources[0].key, 'freeHeap');
+});
 const widget = (patch = {}) => ({ ...createWidget('widget-1'), title: 'Temperature', sources: [source()], ...patch });
 const kinds = { [sourceId(source())]: 'number' };
 const rule = (patch = {}) => ({ name: 'High temperature', device_id: 1, metric: 'temperature', kind: 'threshold', operator: 'gt', threshold: 80, recovery: 75, for_seconds: 30, missing_seconds: 300, cooldown_seconds: 60, enabled: true, channel_ids: [], ...patch });
@@ -42,6 +74,44 @@ test('sources support multiple devices but not duplicates or more than eight', (
   assert.match(validateSources(Array.from({ length: 9 }, (_, i) => source(i + 1))), /sources$/);
   for (const id of [0, -1, NaN, 1.5]) assert.notEqual(validateSources([source(id)]), '');
   assert.notEqual(sourceId(source(1, '2:3')), sourceId(source(12, ':3')));
+  const repeat = { device_id: 0, key: 'cpu', label: 'CPU', color: '#3d9cf0', repeat: 'device' };
+  assert.equal(validateSources([repeat]), '');
+  assert.notEqual(validateSources([{ ...repeat, device_id: 4 }]), '');
+  assert.notEqual(sourceId(repeat), sourceId(source(0, 'cpu')));
+  assert.equal(hiddenByDeviceFilter(widget({ sources: [source(1), source(2)] }), [3]), true);
+  assert.equal(hiddenByDeviceFilter(widget({ sources: [source(1), source(2)] }), [2]), false);
+  assert.equal(hiddenByDeviceFilter(widget({ sources: [repeat] }), [3]), false);
+  assert.equal(hiddenByDeviceFilter(widget(), []), false);
+  const body = JSON.parse(monitoringQueryBody(widget(), [2], 3600));
+  assert.deepEqual(body.device_ids, [2]);
+  assert.equal(body.window_seconds, 3600);
+  assert.equal('device_ids' in JSON.parse(monitoringQueryBody(widget(), [], 0)), false);
+  assert.deepEqual(JSON.parse(monitoringQueryBody(widget(), [], 0, { from: 10, to: 20 })), { widget: widget(), from: 10, to: 20 });
+  const first = widget({ id: 'a', section: 'Climate' });
+  const second = widget({ id: 'b', section: '' });
+  const third = widget({ id: 'c', section: 'Power' });
+  const moved = reorderWidgets([first, second, third], 'c', 'a');
+  assert.deepEqual(moved.map(item => item.id), ['c', 'a', 'b']);
+  assert.equal(moved[0].section, 'Climate');
+  assert.deepEqual(reorderWidgets([first], 'a', 'a').map(item => item.id), ['a']);
+  const copied = duplicateWidget([first, second], 'a', 'copy');
+  assert.equal(copied.length, 3);
+  assert.equal(copied[1].title, 'Temperature copy');
+  assert.notEqual(copied[1].id, 'a');
+  assert.equal(copied[1].section, 'Climate');
+  const params = applyDashboardSearch(new URLSearchParams('tab=dashboards'), 4, { deviceIds: [2, 9], windowSeconds: 21600, from: 0, to: 0 });
+  assert.equal(params.get('dashboard'), '4');
+  assert.equal(params.get('devices'), '2,9');
+  assert.equal(params.get('range'), 'now-6h');
+  assert.equal(params.get('tab'), 'dashboards');
+  const absolute = applyDashboardSearch(params, 4, { deviceIds: [], windowSeconds: 0, from: 1000, to: 2000 });
+  assert.equal(absolute.get('devices'), null);
+  assert.equal(absolute.get('range'), null);
+  assert.equal(absolute.get('from'), '1000');
+  const parsed = parseDashboardSearch(new URLSearchParams('dashboard=4&devices=2,9&range=now-6h'));
+  assert.equal(parsed.dashboardId, 4);
+  assert.deepEqual(parsed.view, { deviceIds: [2, 9], windowSeconds: 21600, from: 0, to: 0 });
+  assert.equal(parseDashboardSearch(new URLSearchParams('dashboard=4')).view, undefined);
 });
 test('registry controls numeric versus textual and boolean compatibility', () => {
   for (const [type, config] of Object.entries(WIDGET_TYPES)) {
@@ -81,6 +151,11 @@ test('formatting preserves zero, false and text, and never turns missing values 
   assert.equal(fmt(true), 'Yes');
   assert.equal(fmt('offline'), 'offline');
   assert.equal(fmt(''), '');
+  assert.equal(formatValue(1.2, 'en', 'No data', 'Yes', 'No', { decimals: 1, unit: '°C' }), '1.2 °C');
+  assert.equal(formatValue(1, 'en', 'No data', 'Yes', 'No', { decimals: 0 }), '1');
+  assert.equal(thresholdColor(10, [{ value: 5, color: '#e6a23c' }, { value: 20, color: '#f07178' }], '#3d9cf0'), '#e6a23c');
+  assert.equal(thresholdColor(25, [{ value: 20, color: '#f07178' }], '#3d9cf0'), '#f07178');
+  assert.equal(thresholdColor(1, [], '#3d9cf0'), '#3d9cf0');
   assert.equal(numeric(false), false);
   assert.equal(numeric('12'), false);
   assert.equal(numeric(0), true);
@@ -189,7 +264,7 @@ test('all Monitoring copy, documentation and validation errors have matching EN/
     ...RULE_KINDS.map(k => `monitoring.ruleKind.${k}`), ...CHANNEL_KINDS.map(k => `monitoring.channelKind.${k}`),
   ];
   for (const key of dynamic) { assert.ok(en[key], key); assert.ok(ru[key], key); }
-  const files = ['Shared.tsx', 'WidgetView.tsx', 'WidgetWizard.tsx', 'Dashboards.tsx', 'Alerts.tsx', 'Channels.tsx', 'History.tsx', '../../pages/MonitoringPage.tsx', '../../pages/DocsPage.tsx', '../../api/monitoring.ts'];
+  const files = ['Shared.tsx', 'WidgetView.tsx', 'WidgetWizard.tsx', 'Dashboards.tsx', 'DashboardToolbar.tsx', 'BasicMetricsModal.tsx', 'Alerts.tsx', 'Channels.tsx', 'History.tsx', '../../pages/MonitoringPage.tsx', '../../pages/DocsPage.tsx', '../../api/monitoring.ts'];
   for (const file of files) {
     const code = readFileSync(new URL(file, import.meta.url), 'utf8');
     for (const [, key] of code.matchAll(/['"]((?:monitoring|docs|common|nav)\.[A-Za-z0-9_.]+)['"]/g)) { assert.ok(en[key], `${file}: ${key}`); assert.ok(ru[key], `${file}: ${key}`); }
@@ -241,6 +316,6 @@ test('documentation localizes every section and prose and keeps section icons', 
     ts.forEachChild(node, visit);
   };
   visit(doc);
-  assert.deepEqual(sections, ['getting-started', 'mqtt-connection', 'topic-reference', 'products-devices', 'monitoring', 'events-logs', 'rpc', 'ota', 'automation', 'users-roles', 'api-tokens']);
+  assert.deepEqual(sections, ['getting-started', 'mqtt-connection', 'coap-connection', 'topic-reference', 'products-devices', 'monitoring', 'device-groups', 'events-logs', 'rpc', 'ota', 'automation', 'users-roles', 'api-tokens']);
   assert.deepEqual(untranslated, [], 'Use translations for explanatory JSX text; keep protocol literals in code/mono markup');
 });

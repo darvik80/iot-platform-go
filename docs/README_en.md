@@ -11,6 +11,7 @@
 | [Auth & Users](en/03-auth.md) | Authentication, registration, roles, Google OAuth |
 | [MQTT Protocol](en/04-mqtt.md) | Device MQTT contract, topic styles (native, alink, thingsboard), downlink |
 | [MQTT over TLS](en/05-mqtt-tls.md) | TLS setup, certificate generation |
+| [Device Protocol](en/19-device-protocol.md) | Unified firmware contract: MQTT topics and CoAP resources, payloads, OTA, applets, boot sequence, known gaps |
 | [Automation / Node-RED](en/06-automation.md) | Rules bus, Node-RED connected as an external plugin |
 | [Internal Plugins](en/07-internal-plugins.md) | In-process plugins, builtin catalog, lifecycle, RPC |
 | [External Plugins](en/08-external-plugins.md) | External plugins over MQTT (implemented); webhook / gRPC contract (planned) |
@@ -31,4 +32,10 @@
 |------|---------|
 | [architecture.svg](images/architecture.svg) | Current platform architecture (ingress, MQTT transport, core services, storage, integrations) |
 | [device-onboarding.svg](images/device-onboarding.svg) | Product → device → firmware → online |
-| `dashboard-*.png` | Screenshots of the web UI (overview, devices, device detail, MQTT) |
+| `dashboard-overview.png` | Overview |
+| `dashboard-devices.png` | Devices list |
+| `dashboard-device-detail.png` | Device detail (online session, attributes) |
+| `dashboard-applets.png` | Applets list (Install / Console / actions) |
+| `dashboard-applets-console.png` | Applets Console (`cmd` RPC) |
+| `dashboard-mqtt.png` | Transport → MQTT |
+| `dashboard-coap.png` | Transport → CoAP |

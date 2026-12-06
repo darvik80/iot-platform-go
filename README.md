@@ -53,6 +53,7 @@ Cogitor IoT Platform is a **single-process IoT backend** that runs on your NAS, 
 - **Telemetry ingestion** — store and query device metrics with automatic retention cleanup
 - **Desired attributes** — push configuration to devices via MQTT downlink
 - **RPC console** — call device methods (reboot, custom) with auto-populated forms from live device catalog
+- **Device applets** — unified List / Console / Install tab for ESP32 and STM32; nested config forms; Lua source editor via `source-*` when the device advertises `editor` / `lang=lua`
 - **OTA updates** — upload `.bin` firmware, host download URLs, auto-push on reconnect (Auto-OTA)
 - **Embedded MQTT broker** — no external broker needed; TCP, WebSocket and TLS (optional mTLS) listeners
 - **Real-time dashboard** — WebSocket live updates for device status, telemetry, MQTT sessions
@@ -147,23 +148,24 @@ The dashboard is a React SPA embedded into the Go binary. It provides a dark-the
 | Page | What it shows |
 |------|---------------|
 | **Overview** | Online/offline/total device counts, MQTT status, recent events, active sessions |
-| **MQTT** | Live broker sessions, connected clients (device / Node-RED / service), real-time broker event trail |
+| **Devices** | All registered devices with status, firmware version, last seen, transport badge, search, filters and bulk actions |
+| **Device Groups** | Logical groups of devices for filtering and organisation |
 | **Products** | Device archetypes — create products, define RPC methods, telemetry metrics, attributes |
-| **Devices** | All registered devices with status, firmware version, last seen. Search and filter. |
-| **Monitoring** | Account dashboards, chart wizard, threshold/no-data/offline alerts, Telegram/email channels and delivery history |
-| **Device Detail** | Connection info, telemetry metrics, desired attributes, OTA panel, plugins, RPC console, events |
-| **Events** | Device events filtered by severity, device, time range |
-| **Logs** | Device log messages from MQTT `v1/me/l` uplink |
 | **OTA** | Firmware management — upload `.bin`, register URLs, notify devices, Auto-OTA toggles, job tracking |
-| **Users** | (Admin) Account members and invitations, roles |
-| **Account** | (Admin) Account name/slug, catalog plugin policies |
+| **Monitoring** | Account dashboards, chart wizard, threshold/no-data/offline alerts, Telegram/email channels and delivery history |
+| **Transport** | Live MQTT and CoAP sessions, connected clients (device / Node-RED / service), real-time broker and CoAP event trails |
+| **Events & logs** | Device events and `v1/me/l` logs filtered by severity, device, and time range |
+| **Device Detail** | Connection info, telemetry, attributes, OTA, plugins, RPC, **Applets** (list/console/install, nested properties, Lua editor), events |
+| **Account** | (Admin) Account summary, members, invitations, roles, and catalog plugin policies |
 | **Audit Log** | (Admin) Who changed what in the account |
-| **Docs** | Built-in quick reference |
 | **Settings** | Platform info, API tokens, external plugins (incl. Node-RED), integrations |
+| **Docs** | Built-in quick reference (in the top bar, next to the dark/light theme toggle and user menu) |
 
 ![Devices](docs/images/dashboard-devices.png)
 
 ![Device Detail](docs/images/dashboard-device-detail.png)
+
+![Device Applets](docs/images/dashboard-applets.png)
 
 ### Real-Time Updates
 
@@ -186,7 +188,7 @@ A **product** defines the device archetype: what RPC methods it supports, what t
    - **Metrics** — telemetry keys with labels, units, format (bytes, percent, rssi, etc.)
    - **Attributes** — reported / desired / both, with type and writability
 
-New products get **ESP defaults** automatically (system metrics, `reboot`, `rpc-list`). Use **Reset to ESP presets** to restore them.
+New products get **ESP defaults** automatically (system metrics, `reboot`, `rpc-list`). Use **Reset to Presets** to restore them.
 
 ### Step 2 — Register a Device
 
@@ -517,7 +519,8 @@ Configuration priority (first non-empty wins): **OS env → `./config.yml` → `
 | `MQTT_TLS_ADDR` | `:8883` | MQTT over TLS listen (requires cert + key) |
 | `MQTT_TLS_CERT` | | Path to TLS certificate (enables TLS when set with key) |
 | `MQTT_TLS_KEY` | | Path to TLS private key |
-| `MQTT_TLS_CA` | | Path to CA cert (enables mutual TLS when set) |
+| `MQTT_TLS_CA` | | Path to the CA cert devices trust (served at `/api/v1/mqtt/ca.pem`); does not enable mTLS |
+| `MQTT_TLS_CLIENT_AUTH` | `none` | `none` (token only), `request` (verify a client cert if presented) or `require` (mutual TLS, needs `MQTT_TLS_CA`) |
 | `MQTT_PUBLIC_PORT` / `MQTT_WS_PUBLIC_PORT` / `MQTT_TLS_PUBLIC_PORT` | listen port | Port announced to devices when the host maps a different one (Docker `-p 11883:1883`) |
 | `SQLITE_PATH` | `/opt/iot-platform/lib/platform.db` | SQLite database file (legacy, use DATABASE_DSN) |
 | `DATABASE_DRIVER` | `sqlite` | Database driver: `sqlite` or `postgres` |
@@ -528,6 +531,7 @@ Configuration priority (first non-empty wins): **OS env → `./config.yml` → `
 | `PLATFORM_NAME` | `Cogitor IoT` | Platform display name |
 | `TIMEZONE` | `UTC` | IANA timezone for schedules and quiet hours |
 | `LOG_LEVEL` | `info` | `debug` / `info` / `warn` / `error` |
+| `LOG_DIR` | _(empty)_ | Directory for per-component log files `web.log`, `mqtt.log`, `platform.log`. Each rotates at 50 MiB and keeps 5 backups (`web.log.1` …). Empty = stdout only. Stdout still receives every line |
 | `JWT_SECRET` | (dev default) | JWT signing key — **change in production** |
 | `ADMIN_LOGIN` / `ADMIN_EMAIL` / `ADMIN_PASSWORD` | `admin` / `admin@cogitor.local` / `admin` | Used only by the setup wizard; an existing DB is never re-seeded |
 | `TELEMETRY_RETENTION_DAYS` | `30` | Telemetry cleanup period |
@@ -692,12 +696,23 @@ See the [monitoring guide](docs/en/11-operations.md#monitoring) for setup, timin
 
 ### MQTT diagnostics
 
-The **MQTT** page shows:
+The **Transport → MQTT** tab shows:
 - Broker status (listening / down)
 - Connected clients (kind, username, remote IP, subscriptions)
 - Real-time broker event trail (auth, connect/disconnect, ACL deny, ingest, publish)
 
 ![MQTT page](docs/images/dashboard-mqtt.png)
+
+### CoAP diagnostics
+
+The **Transport → CoAP** tab shows:
+- Listener status and the UDP / DTLS (PSK) addresses
+- Active devices (remote address, observers, queued messages)
+- CoAP event trail (resource, severity, details)
+
+![CoAP page](docs/images/dashboard-coap.png)
+
+See [CoAP protocol](docs/en/18-coap.md) for endpoints, authentication and resources.
 
 ---
 
@@ -724,6 +739,7 @@ See [docs/README_en.md](docs/README_en.md) for the full index.
 | Diagrams | [14-diagrams.md](docs/en/14-diagrams.md) | [14-diagrams.md](docs/ru/14-diagrams.md) |
 | Multi-Account & Monitoring (single v1.x) | [16-multi-account.md](docs/en/16-multi-account.md) | [16-multi-account.md](docs/ru/16-multi-account.md) |
 | HA / Clustering (v2.x) | [17-ha-architecture.md](docs/en/17-ha-architecture.md) | [17-ha-architecture.md](docs/ru/17-ha-architecture.md) |
+| CoAP Protocol (RFC 7252) | [18-coap.md](docs/en/18-coap.md) | [18-coap.md](docs/ru/18-coap.md) |
 
 ---
 

@@ -80,7 +80,7 @@ export function DocsPage() {
         <>
           <p>{t('docs.mqttConnection.intro')}</p>
           <h4>{t('docs.mqttConnection.details')}</h4>
-          <table className="table table-sm table-bordered">
+          <div className="table-responsive"><table className="table table-sm table-bordered">
             <tbody>
               <tr><td><strong>{t('docs.mqttConnection.broker')}</strong></td><td className="mono">{brokerHost}</td></tr>
               <tr><td><strong>{t('docs.mqttConnection.tcpPort')}</strong></td><td className="mono">{mqttPort}</td></tr>
@@ -89,7 +89,7 @@ export function DocsPage() {
               <tr><td><strong>{t('docs.mqttConnection.username')}</strong></td><td className="mono">{'{product_id}.{device_id}'}</td></tr>
               <tr><td><strong>{t('docs.mqttConnection.password')}</strong></td><td>{t('docs.mqttConnection.passwordDescription')}</td></tr>
             </tbody>
-          </table>
+          </table></div>
           <h4>{t('docs.mqttConnection.topicStyles')}</h4>
           <p>{t('docs.mqttConnection.topicStylesIntro')}</p>
           <ul>
@@ -97,6 +97,43 @@ export function DocsPage() {
             <li><strong>{t('docs.mqttConnection.short')}</strong>: <span className="mono">v1/me/{'{tail}'}</span></li>
           </ul>
           <p>{t('docs.mqttConnection.topicStyleConfiguration')}</p>
+          <h4>{t('docs.mqttConnection.monitoring')}</h4>
+          <p>{t('docs.mqttConnection.monitoringText')}</p>
+          <p><Link to="/transport?tab=mqtt">{t('docs.transport.openMqtt')}</Link></p>
+        </>
+      ),
+    },
+    {
+      id: 'coap-connection',
+      title: t('docs.coapConnection.title'),
+      icon: '📡',
+      content: (
+        <>
+          <p>{t('docs.coapConnection.intro')}</p>
+          {settings && !settings.coap_enabled ? (
+            <p className="alert alert-warning">{t('docs.coapConnection.disabled')}</p>
+          ) : null}
+          <h4>{t('docs.mqttConnection.details')}</h4>
+          <div className="table-responsive"><table className="table table-sm table-bordered">
+            <tbody>
+              <tr>
+                <td><strong>{t('docs.coapConnection.udp')}</strong></td>
+                <td className="mono">{settings?.coap_port ? `coap://${brokerHost}:${settings.coap_port}` : '—'}</td>
+              </tr>
+              <tr>
+                <td><strong>{t('docs.coapConnection.dtls')}</strong></td>
+                <td className="mono">{settings?.coap_dtls_port ? `coaps://${brokerHost}:${settings.coap_dtls_port}` : '—'}</td>
+              </tr>
+              <tr>
+                <td><strong>{t('docs.coapConnection.auth')}</strong></td>
+                <td>{t('docs.coapConnection.authDescription')}</td>
+              </tr>
+            </tbody>
+          </table></div>
+          <p>{t('docs.coapConnection.resources')}</p>
+          <h4>{t('docs.coapConnection.monitoring')}</h4>
+          <p>{t('docs.coapConnection.monitoringText')}</p>
+          <p><Link to="/transport?tab=coap">{t('docs.transport.openCoap')}</Link></p>
         </>
       ),
     },
@@ -107,7 +144,7 @@ export function DocsPage() {
       content: (
         <>
           <h4>{t('docs.topicReference.uplink')}</h4>
-          <table className="table table-sm table-bordered">
+          <div className="table-responsive"><table className="table table-sm table-bordered">
             <thead><tr><th>{t('docs.topicReference.purpose')}</th><th>{t('docs.topicReference.fullStyle')}</th><th>{t('docs.topicReference.shortStyle')}</th></tr></thead>
             <tbody>
               <tr><td>{t('docs.topicReference.status')}</td><td className="mono small">up/status</td><td className="mono small">v1/me/s</td></tr>
@@ -118,9 +155,9 @@ export function DocsPage() {
               <tr><td>{t('docs.topicReference.otaVersion')}</td><td className="mono small">up/ota/version</td><td className="mono small">v1/me/o/ver</td></tr>
               <tr><td>{t('docs.topicReference.logs')}</td><td className="mono small">up/logs/report</td><td className="mono small">v1/me/l</td></tr>
             </tbody>
-          </table>
+          </table></div>
           <h4>{t('docs.topicReference.downlink')}</h4>
-          <table className="table table-sm table-bordered">
+          <div className="table-responsive"><table className="table table-sm table-bordered">
             <thead><tr><th>{t('docs.topicReference.purpose')}</th><th>{t('docs.topicReference.fullStyle')}</th><th>{t('docs.topicReference.shortStyle')}</th></tr></thead>
             <tbody>
               <tr><td>{t('docs.topicReference.rpcRequest')}</td><td className="mono small">down/rpc/request</td><td className="mono small">v1/me/r/req</td></tr>
@@ -128,14 +165,14 @@ export function DocsPage() {
               <tr><td>{t('docs.topicReference.otaUpdate')}</td><td className="mono small">down/ota/update</td><td className="mono small">v1/me/o/upd</td></tr>
               <tr><td>{t('docs.topicReference.ntpResponse')}</td><td className="mono small">down/ntp/response</td><td className="mono small">v1/me/n/res</td></tr>
             </tbody>
-          </table>
+          </table></div>
           <h4>{t('docs.topicReference.payloadFormats')}</h4>
           <p><strong>{t('docs.topicReference.telemetry')}</strong> — {t('docs.topicReference.telemetryPayload')}</p>
-          <pre className="bg-dark border border-secondary rounded p-2 small mono">{'{\n  "temperature": 23.5,\n  "humidity": 65,\n  "battery": 87\n}'}</pre>
+          <pre className="code-block p-2 small mono">{'{\n  "temperature": 23.5,\n  "humidity": 65,\n  "battery": 87\n}'}</pre>
           <p><strong>{t('docs.topicReference.event')}</strong> — {t('docs.topicReference.eventPayload')}</p>
-          <pre className="bg-dark border border-secondary rounded p-2 small mono">{'{\n  "severity": "warning",\n  "code": "HIGH_TEMP",\n  "message": "Temperature exceeded threshold"\n}'}</pre>
+          <pre className="code-block p-2 small mono">{'{\n  "severity": "warning",\n  "code": "HIGH_TEMP",\n  "message": "Temperature exceeded threshold"\n}'}</pre>
           <p><strong>{t('docs.topicReference.status')}</strong> — {t('docs.topicReference.statusPayload')}</p>
-          <pre className="bg-dark border border-secondary rounded p-2 small mono">{'{\n  "status": "online",\n  "fw_version": "1.2.3"\n}'}</pre>
+          <pre className="code-block p-2 small mono">{'{\n  "status": "online",\n  "fw_version": "1.2.3"\n}'}</pre>
         </>
       ),
     },
@@ -267,7 +304,7 @@ export function DocsPage() {
           <p>
             {t('docs.eventsLogs.eventsIntro')} <Link to="/events">{t('docs.eventsLogs.openEvents')}</Link>
           </p>
-          <table className="table table-sm table-bordered">
+          <div className="table-responsive"><table className="table table-sm table-bordered">
             <thead><tr><th>{t('docs.eventsLogs.severity')}</th><th>{t('docs.eventsLogs.meaning')}</th></tr></thead>
             <tbody>
               <tr><td><span className="badge text-bg-info">info</span></td><td>{t('docs.eventsLogs.info')}</td></tr>
@@ -275,7 +312,7 @@ export function DocsPage() {
               <tr><td><span className="badge text-bg-danger">error</span></td><td>{t('docs.eventsLogs.error')}</td></tr>
               <tr><td><span className="badge text-bg-dark">critical</span></td><td>{t('docs.eventsLogs.critical')}</td></tr>
             </tbody>
-          </table>
+          </table></div>
           <h4>{t('docs.eventsLogs.deviceLogs')}</h4>
           <p>
             {t('docs.eventsLogs.logsIntro')} <Link to="/events">{t('docs.eventsLogs.openLogs')}</Link>{' '}
@@ -301,6 +338,27 @@ export function DocsPage() {
           <h4>{t('docs.rpc.howItWorks')}</h4>
           <p>{t('docs.rpc.flow')}</p>
           <p>{t('docs.rpc.timeout', { timeout: settings?.rpc_default_timeout_ms || 30000 })}</p>
+        </>
+      ),
+    },
+    {
+      id: 'applets',
+      title: t('docs.applets.title'),
+      icon: '🧩',
+      content: (
+        <>
+          <p>{t('docs.applets.intro')}</p>
+          <h4>{t('docs.applets.when')}</h4>
+          <p>{t('docs.applets.whenDescription')}</p>
+          <h4>{t('docs.applets.ui')}</h4>
+          <ul>
+            <li><strong>{t('docs.applets.list')}</strong> — {t('docs.applets.listDescription')}</li>
+            <li><strong>{t('docs.applets.console')}</strong> — {t('docs.applets.consoleDescription')}</li>
+            <li><strong>{t('docs.applets.install')}</strong> — {t('docs.applets.installDescription')}</li>
+            <li><strong>{t('docs.applets.details')}</strong> — {t('docs.applets.detailsDescription')}</li>
+            <li><strong>{t('docs.applets.editor')}</strong> — {t('docs.applets.editorDescription')}</li>
+          </ul>
+          <p>{t('docs.applets.protocol')}</p>
         </>
       ),
     },
@@ -341,7 +399,7 @@ export function DocsPage() {
           <h4>{t('docs.automation.rulesBus')}</h4>
           <p>{t('docs.automation.rulesBusDescription')}</p>
           <h4>{t('docs.automation.topicPatterns')}</h4>
-          <table className="table table-sm table-bordered">
+          <div className="table-responsive"><table className="table table-sm table-bordered">
             <tbody>
               <tr>
                 <td><strong>{t('docs.automation.subscribe')}</strong></td>
@@ -352,7 +410,7 @@ export function DocsPage() {
                 <td className="mono small">platform/v1/commands/{accountSlug}/{'{product}'}/{'{device}'}/{'{kind}'}</td>
               </tr>
             </tbody>
-          </table>
+          </table></div>
           <h4>{t('docs.automation.eventKinds')}</h4>
           <ul>
             <li><span className="mono">status</span> — {t('docs.automation.status')}</li>
@@ -381,18 +439,18 @@ export function DocsPage() {
         <>
           <p>{t('docs.usersRoles.intro')}</p>
           <h4>{t('docs.usersRoles.roles')}</h4>
-          <table className="table table-sm table-bordered">
+          <div className="table-responsive"><table className="table table-sm table-bordered">
             <thead><tr><th>{t('docs.usersRoles.role')}</th><th>{t('docs.usersRoles.permissions')}</th></tr></thead>
             <tbody>
               <tr><td><strong>{t('docs.usersRoles.admin')}</strong></td><td>{t('docs.usersRoles.adminPermissions')}</td></tr>
               <tr><td><strong>{t('docs.usersRoles.operator')}</strong></td><td>{t('docs.usersRoles.operatorPermissions')}</td></tr>
               <tr><td><strong>{t('docs.usersRoles.viewer')}</strong></td><td>{t('docs.usersRoles.viewerPermissions')}</td></tr>
             </tbody>
-          </table>
+          </table></div>
           <h4>{t('docs.usersRoles.invitations')}</h4>
           <p>
             {t('docs.usersRoles.invitationsDescription')}{' '}
-            <Link to="/users">{t('docs.usersRoles.openUsers')}</Link> → <strong>{t('docs.usersRoles.inviteUser')}</strong>.
+            <Link to="/settings/account?tab=invitations">{t('docs.usersRoles.openUsers')}</Link> → <strong>{t('docs.usersRoles.inviteUser')}</strong>.
           </p>
           <h4>{t('docs.usersRoles.accountSwitching')}</h4>
           <p>{t('docs.usersRoles.accountSwitchingDescription')}</p>
@@ -415,7 +473,7 @@ export function DocsPage() {
           </ol>
           <h4>{t('docs.apiTokens.using')}</h4>
           <p>{t('docs.apiTokens.header')} <span className="mono">Authorization</span>:</p>
-          <pre className="bg-dark border border-secondary rounded p-2 small mono">Authorization: Bearer YOUR_TOKEN_HERE</pre>
+          <pre className="code-block p-2 small mono">Authorization: Bearer YOUR_TOKEN_HERE</pre>
           <p>{t('docs.apiTokens.permissions')}</p>
         </>
       ),

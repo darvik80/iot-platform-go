@@ -33,7 +33,10 @@ const (
 	monitorMaxRules    = 100
 	monitorMaxChannels = 20
 	monitorMaxAttempts = 5
-	monitorLeaseMS     = int64(60000)
+	// alertMaxScopeDevices caps tag/product/group fan-out per alert rule so the
+	// evaluator cannot spend an unbounded amount of work every tick.
+	alertMaxScopeDevices = maxScopeDevices
+	monitorLeaseMS       = int64(60000)
 )
 
 var (
@@ -275,6 +278,11 @@ func (p *Platform) SaveMonitorRule(accountID, id int64, in models.AlertRule) (*m
 			in.DeviceID = 0
 		case models.ScopeTag:
 			in.DeviceID = 0
+		}
+		if in.Scope.Type != models.ScopeDevice {
+			if _, err := p.ResolveScopeCapped(accountID, *in.Scope, alertMaxScopeDevices); err != nil {
+				return nil, monitorAlertInvalid(err.Error())
+			}
 		}
 		scopeBytes, _ := json.Marshal(in.Scope)
 		scopeJSON = string(scopeBytes)
@@ -674,20 +682,21 @@ func (p *Platform) monitorEvaluate(ctx context.Context, now int64) error {
 	}
 	var after int64
 	for ctx.Err() == nil {
-		rows, err := p.DB.Query(`SELECT r.id, r.device_id, r.scope_json FROM monitoring_rules r JOIN accounts a ON a.id=r.account_id
+		rows, err := p.DB.Query(`SELECT r.id, r.account_id, r.device_id, r.scope_json FROM monitoring_rules r JOIN accounts a ON a.id=r.account_id
 			WHERE r.id>? AND r.enabled=1 AND a.status='active' AND (r.device_id > 0 OR r.scope_json != '') ORDER BY r.id LIMIT 128`, after)
 		if err != nil {
 			return err
 		}
 		type ruleRef struct {
 			id        int64
+			accountID int64
 			deviceID  int64
 			scopeJSON string
 		}
 		var refs []ruleRef
 		for rows.Next() {
 			var ref ruleRef
-			if err := rows.Scan(&ref.id, &ref.deviceID, &ref.scopeJSON); err != nil {
+			if err := rows.Scan(&ref.id, &ref.accountID, &ref.deviceID, &ref.scopeJSON); err != nil {
 				rows.Close()
 				return err
 			}
@@ -708,8 +717,11 @@ func (p *Platform) monitorEvaluate(ctx context.Context, now int64) error {
 				if err := json.Unmarshal([]byte(ref.scopeJSON), &scope); err != nil {
 					continue
 				}
-				deviceIDs, err = p.ResolveScope(scope)
+				deviceIDs, err = p.ResolveScopeCapped(ref.accountID, scope, alertMaxScopeDevices)
 				if err != nil {
+					if p.Log != nil {
+						p.Log.Warn("monitor rule scope too large; skipping", "rule_id", ref.id, "err", err)
+					}
 					continue
 				}
 			} else {

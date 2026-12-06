@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { WIFI_STORAGE_KEY as WIFI_KEY } from '../api/client';
 import { dialectOf } from '../dialects';
 import type { DeviceCredentials } from '../types';
+import { useT } from '../i18n/I18nContext';
 import { useToast } from './Toast';
 
 function loadWifi() {
@@ -28,6 +29,8 @@ export function CredsModal({
   const secret = creds.device_secret || creds.access_token;
   const [wifi, setWifi] = useState(loadWifi);
   const [copied, setCopied] = useState('');
+  const dtls = creds.dtls;
+  const t = useT();
 
   useEffect(() => {
     localStorage.setItem(WIFI_KEY, JSON.stringify(wifi));
@@ -162,7 +165,7 @@ export function CredsModal({
               </div>
               <p className="muted small mb-2">Wi‑Fi is only for the provisioning file — not stored on the platform.</p>
 
-              <pre className="bg-dark border border-secondary rounded p-2 small mono mb-2" style={{ maxHeight: 280, overflow: 'auto' }}>
+              <pre className="code-block p-2 small mono mb-2" style={{ maxHeight: 280, overflow: 'auto' }}>
                 {jsonText}
               </pre>
 
@@ -178,9 +181,41 @@ export function CredsModal({
                 </button>
               </div>
 
+              {dtls && (
+                <section className="border border-secondary rounded p-2 mb-3" aria-labelledby="dtls-title">
+                  <h6 id="dtls-title" className="small text-uppercase muted mb-1">
+                    {t('dtls.title')}
+                  </h6>
+                  <p className="muted small mb-2">{t('dtls.hint')}</p>
+                  <dl className="row small mb-2 mono">
+                    <dt className="col-sm-3">{t('dtls.identity')}</dt>
+                    <dd className="col-sm-9 text-break">{dtls.identity}</dd>
+                    <dt className="col-sm-3">URI</dt>
+                    <dd className="col-sm-9 text-break">{dtls.uri}</dd>
+                    <dt className="col-sm-3">{t('dtls.ports')}</dt>
+                    <dd className="col-sm-9">
+                      UDP {dtls.udp_port} · DTLS {dtls.dtls_port}
+                    </dd>
+                    <dt className="col-sm-3">PSK</dt>
+                    <dd className="col-sm-9 text-break">{dtls.psk}</dd>
+                  </dl>
+                  <div className="d-flex flex-wrap gap-2">
+                    <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => void copy('dtls-identity', dtls.identity)}>
+                      {copied === 'dtls-identity' ? t('dtls.copied') : t('dtls.copyIdentity')}
+                    </button>
+                    <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => void copy('dtls-uri', dtls.uri)}>
+                      {copied === 'dtls-uri' ? t('dtls.copied') : t('dtls.copyUri')}
+                    </button>
+                    <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => void copy('dtls-psk', dtls.psk)}>
+                      {copied === 'dtls-psk' ? t('dtls.copied') : t('dtls.copyPsk')}
+                    </button>
+                  </div>
+                </section>
+              )}
+
               <details>
                 <summary className="small muted">MQTT / snippet</summary>
-                <pre className="bg-dark border border-secondary rounded p-2 small mono mt-2 mb-2">{snippetText}</pre>
+                <pre className="code-block p-2 small mono mt-2 mb-2">{snippetText}</pre>
                 <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => void copy('snippet', snippetText)}>
                   {copied === 'snippet' ? 'Copied snippet' : 'Copy snippet'}
                 </button>

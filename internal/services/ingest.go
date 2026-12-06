@@ -327,12 +327,13 @@ func (p *Platform) SetDesired(d *models.Device, attrs map[string]any, publish bo
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	if _, ok := attrs["logsEnabled"]; ok {
-		_ = p.ReloadDeviceMaps()
-	} else if _, ok := attrs["logLevel"]; ok {
-		_ = p.ReloadDeviceMaps()
+	// The cached device carries collect_logs/log_level, so refresh it when they change.
+	_, logsChanged := attrs["logsEnabled"]
+	_, levelChanged := attrs["logLevel"]
+	if logsChanged || levelChanged {
+		p.refreshDeviceMap(d.ID)
 	}
-	if publish && p.Pub != nil {
+	if publish && (p.Pub != nil || p.CoAP != nil) {
 		b, _ := json.Marshal(attrs)
 		_ = p.publishDown(d, protocol.CapAttributes, protocol.OpUpdate, b)
 	}
@@ -464,7 +465,7 @@ func (p *Platform) InvokeRPC(d *models.Device, req RPCRequest, wait bool) (*mode
 	pk, _ := res.LastInsertId()
 	body := map[string]any{"id": rid, "method": req.Method, "params": req.Params}
 	b, _ := json.Marshal(body)
-	if p.Pub == nil {
+	if p.Pub == nil && p.CoAP == nil {
 		return nil, errors.New("mqtt not connected")
 	}
 	if err := p.publishDown(d, protocol.CapRPC, protocol.OpRequest, b); err != nil {
@@ -489,7 +490,7 @@ func (p *Platform) InvokeRPC(d *models.Device, req RPCRequest, wait bool) (*mode
 	case done := <-ch:
 		return &done, nil
 	case <-time.After(timeout):
-		_, _ = p.DB.Exec(`UPDATE rpc_calls SET status='timeout', code=408, message='timeout', completed_at=? WHERE id=?`, db.NowMS(), pk)
+		p.execBestEffort(`UPDATE rpc_calls SET status='timeout', code=408, message='timeout', completed_at=? WHERE id=?`, db.NowMS(), pk)
 		call.Status = "timeout"
 		code := 408
 		call.Code = &code

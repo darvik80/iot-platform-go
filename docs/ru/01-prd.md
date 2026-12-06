@@ -95,6 +95,9 @@ Cogitor IoT Platform — **self-hosted, одно-бинарный IoT-бэкен
 | F-302 | RPC-консоль: автозаполнение из схемы + live `rpc-list` | P0 | ✅ |
 | F-303 | История RPC для каждого устройства | P1 | ✅ |
 | F-304 | Корреляция по JSON `id`; успех = `code: 0` | P0 | ✅ |
+| F-305 | Вкладка **Апплеты** при `reported.features` с `applets`: List / Console / Install для ESP32 и STM32 | P0 | ✅ |
+| F-306 | Вложенные формы конфига из `manifest.properties` (`object`/`array`/`time`/`timezone`/…) | P0 | ✅ |
+| F-307 | Редактор Lua в Details при panel `editor` или `lang=lua` (`source-*`, ≤ 16 КиБ) | P1 | ✅ |
 
 ### 5.4 OTA-обновления
 
@@ -129,7 +132,7 @@ Cogitor IoT Platform — **self-hosted, одно-бинарный IoT-бэкен
 | F-603 | **Плагины устройств**: внутрипроцессные автоматизации с RPC-обратным вызовом | P0 | ✅ |
 | F-604 | LED-гирлянда: WS2812, эффекты, тихие часы, ночной свет | P1 | ✅ |
 | F-605 | Расписание: RPC по локальному времени и дням недели | P1 | ✅ |
-| F-606 | Node-RED в iframe дашборда | P1 | ✅ |
+| F-606 | Node-RED / внешняя автоматизация через шину правил + MQTT-креды внешнего плагина (без встроенного редактора) | P1 | ✅ |
 | F-607 | Расширяемость: Go `Register()` + `init()` | P2 | ✅ |
 
 ### 5.7 MQTT-брокер
@@ -139,7 +142,7 @@ Cogitor IoT Platform — **self-hosted, одно-бинарный IoT-бэкен
 | F-701 | Встроенный MQTT-брокер (mochi-mqtt) — внешний не нужен | P0 | ✅ |
 | F-702 | ACL устройств по `{product}.{device}` (только up/down топики) | P0 | ✅ |
 | F-703 | Опциональный MQTT-over-WebSocket | P2 | ✅ |
-| F-707 | Опциональный слушатель MQTT over TLS (`:8883`, опционально mTLS через `MQTT_TLS_CA`) | P1 | ✅ |
+| F-707 | Опциональный слушатель MQTT over TLS (`:8883`, опционально mTLS через `MQTT_TLS_CLIENT_AUTH=require`) | P1 | ✅ |
 | F-704 | LWT-присутствие (онлайн/офлайн) | P0 | ✅ |
 | F-705 | Страница мониторинга MQTT: сессии, события брокера | P0 | ✅ |
 | F-706 | NTP-синхронизация: `serverRecvTime` / `serverSendTime` | P1 | ✅ |

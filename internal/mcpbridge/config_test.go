@@ -39,7 +39,7 @@ func TestLocalDeviceAndProductManagement(t *testing.T) {
 	if err := viewer.SetDeviceEnabled(ctx, devID, false); err == nil {
 		t.Error("viewer must not disable device")
 	}
-	if _, err := viewer.RotateDeviceToken(ctx, devID); err == nil {
+	if _, err := viewer.RotateDeviceToken(ctx, devID, false); err == nil {
 		t.Error("viewer must not rotate token")
 	}
 	if err := viewer.DeleteDevice(ctx, devID); err == nil {
@@ -90,7 +90,7 @@ func TestLocalDeviceAndProductManagement(t *testing.T) {
 	}
 
 	// Rotate token returns fresh credentials.
-	if _, err := op.RotateDeviceToken(ctx, dev.ID); err != nil {
+	if _, err := op.RotateDeviceToken(ctx, dev.ID, false); err != nil {
 		t.Fatalf("rotate token: %v", err)
 	}
 
@@ -142,7 +142,7 @@ func TestLocalDeviceManagementIsAccountScoped(t *testing.T) {
 	if err := other.SetDeviceEnabled(ctx, devID, false); err == nil {
 		t.Error("foreign device must not be disabled")
 	}
-	if _, err := other.RotateDeviceToken(ctx, devID); err == nil {
+	if _, err := other.RotateDeviceToken(ctx, devID, false); err == nil {
 		t.Error("foreign device token must not be rotated")
 	}
 	if err := other.DeleteDevice(ctx, devID); err == nil {

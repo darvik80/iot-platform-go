@@ -2,24 +2,19 @@ package services
 
 import (
 	"bytes"
-	"crypto/ecdsa"
-	"crypto/elliptic"
 	"crypto/rand"
-	"crypto/x509"
-	"crypto/x509/pkix"
 	"encoding/hex"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"log/slog"
-	"math/big"
 	"net"
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"sync"
-	"time"
 
 	"cogitor-iot-platform/internal/auth"
 	"cogitor-iot-platform/internal/config"
@@ -623,19 +618,29 @@ func writeConfigYAML(cfg config.Config) (string, error) {
 
 // MQTTTLSResult holds the paths of generated TLS certificates.
 type MQTTTLSResult struct {
-	CertPath string `json:"cert_path"`
-	KeyPath  string `json:"key_path"`
-	CAPath   string `json:"ca_path"`
+	CertPath string   `json:"cert_path"`
+	KeyPath  string   `json:"key_path"`
+	CAPath   string   `json:"ca_path"`
+	CAKey    string   `json:"ca_key_path"`
+	CASHA256 string   `json:"ca_sha256"`
+	Hosts    []string `json:"hosts"`
 }
 
 // GenerateMQTTTLS generates a self-signed CA + server certificate for MQTT TLS.
-// host is used as the CN and SAN (DNS or IP). Files are written to dir.
-func (s *SetupService) GenerateMQTTTLS(host string, dir string) (*MQTTTLSResult, error) {
+// hosts are the names clients use to reach the broker (DNS names or IPs), for
+// example the MQTT host of the public address. The first name becomes the CN and
+// every name goes into the SAN, together with localhost and 127.0.0.1. The broker
+// host saved in the wizard is added too. Files are written to dir.
+func (s *SetupService) GenerateMQTTTLS(hosts []string, dir string) (*MQTTTLSResult, error) {
 	if s.Completed() {
 		return nil, errors.New("setup already completed")
 	}
-	if host == "" {
-		host = "localhost"
+	s.state.mu.RLock()
+	hosts = append(hosts, s.state.BrokerHostPublic)
+	s.state.mu.RUnlock()
+	names, err := mqttCertNames(hosts)
+	if err != nil {
+		return nil, err
 	}
 	if dir == "" {
 		dir = defaultCertDir()
@@ -647,79 +652,28 @@ func (s *SetupService) GenerateMQTTTLS(host string, dir string) (*MQTTTLSResult,
 		return nil, fmt.Errorf("create cert dir: %w", err)
 	}
 
-	// ── CA ──────────────────────────────────────────────────────────
-	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	res, err := IssueMQTTTLS(MQTTTLSIssue{
+		CertPath:  filepath.Join(dir, "cert.pem"),
+		KeyPath:   filepath.Join(dir, "key.pem"),
+		CAPath:    filepath.Join(dir, "ca.pem"),
+		CAKeyPath: filepath.Join(dir, "ca-key.pem"),
+		Names:     names,
+		NewCA:     true,
+	})
 	if err != nil {
-		return nil, fmt.Errorf("ca key: %w", err)
-	}
-	caTmpl := &x509.Certificate{
-		SerialNumber:          big.NewInt(1),
-		Subject:               pkix.Name{CommonName: "Cogitor IoT CA"},
-		NotBefore:             time.Now(),
-		NotAfter:              time.Now().Add(10 * 365 * 24 * time.Hour),
-		IsCA:                  true,
-		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageCRLSign,
-		BasicConstraintsValid: true,
-	}
-	caDER, err := x509.CreateCertificate(rand.Reader, caTmpl, caTmpl, &caKey.PublicKey, caKey)
-	if err != nil {
-		return nil, fmt.Errorf("ca cert: %w", err)
-	}
-	caPath := filepath.Join(dir, "ca.pem")
-	if err := writePEM(caPath, "CERTIFICATE", caDER); err != nil {
 		return nil, err
 	}
 
-	// ── Server certificate ──────────────────────────────────────────
-	srvKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		return nil, fmt.Errorf("server key: %w", err)
-	}
-	srvTmpl := &x509.Certificate{
-		SerialNumber: big.NewInt(2),
-		Subject:      pkix.Name{CommonName: host},
-		NotBefore:    time.Now(),
-		NotAfter:     time.Now().Add(365 * 24 * time.Hour),
-		KeyUsage:     x509.KeyUsageDigitalSignature,
-		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-	}
-	// SAN: add host as IP or DNS, plus localhost/127.0.0.1
-	if ip := net.ParseIP(host); ip != nil {
-		srvTmpl.IPAddresses = []net.IP{ip, net.IPv4(127, 0, 0, 1)}
-	} else {
-		srvTmpl.DNSNames = []string{host, "localhost"}
-		srvTmpl.IPAddresses = []net.IP{net.IPv4(127, 0, 0, 1)}
-	}
-	caCert, _ := x509.ParseCertificate(caDER)
-	srvDER, err := x509.CreateCertificate(rand.Reader, srvTmpl, caCert, &srvKey.PublicKey, caKey)
-	if err != nil {
-		return nil, fmt.Errorf("server cert: %w", err)
-	}
-
-	certPath := filepath.Join(dir, "cert.pem")
-	if err := writePEM(certPath, "CERTIFICATE", srvDER); err != nil {
-		return nil, err
-	}
-
-	keyPath := filepath.Join(dir, "key.pem")
-	if err := writeECKey(keyPath, srvKey); err != nil {
-		return nil, err
-	}
-
-	s.log.Info("mqtt tls certificates generated", "host", host, "dir", dir)
+	s.log.Info("mqtt tls certificates generated", "hosts", strings.Join(names, ","), "dir", dir)
 
 	// Update setup state with generated paths
 	s.state.mu.Lock()
-	s.state.MQTTTLSCert = certPath
-	s.state.MQTTTLSKey = keyPath
-	s.state.MQTTTLSCA = caPath
+	s.state.MQTTTLSCert = res.CertPath
+	s.state.MQTTTLSKey = res.KeyPath
+	s.state.MQTTTLSCA = res.CAPath
 	s.state.mu.Unlock()
 
-	return &MQTTTLSResult{
-		CertPath: certPath,
-		KeyPath:  keyPath,
-		CAPath:   caPath,
-	}, nil
+	return res, nil
 }
 
 // defaultCertDir returns where generated MQTT TLS certs are stored.
@@ -740,26 +694,50 @@ func validateCertDir(dir string) error {
 	return nil
 }
 
-// writePEM writes a DER-encoded certificate to a PEM file.
-func writePEM(path, typ string, der []byte) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
-	if err != nil {
-		return fmt.Errorf("create %s: %w", path, err)
+var dnsNameRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$`)
+
+// mqttCertNames normalises the names for the MQTT server certificate. URL parts and
+// ports are dropped, names are lower-cased and de-duplicated. An empty list falls
+// back to localhost. Anything that is neither a DNS name nor an IP is rejected.
+func mqttCertNames(hosts []string) ([]string, error) {
+	var names []string
+	seen := make(map[string]bool)
+	for _, raw := range hosts {
+		h := strings.ToLower(config.NormalizeHost(raw))
+		if h == "" {
+			continue
+		}
+		if net.ParseIP(h) == nil && (len(h) > 253 || !dnsNameRe.MatchString(h)) {
+			return nil, fmt.Errorf("invalid host name %q", raw)
+		}
+		if !seen[h] {
+			seen[h] = true
+			names = append(names, h)
+		}
 	}
-	defer f.Close()
-	return pem.Encode(f, &pem.Block{Type: typ, Bytes: der})
+	if len(names) == 0 {
+		names = []string{"localhost"}
+	}
+	return names, nil
 }
 
-// writeECKey writes an ECDSA private key to a PEM file.
-func writeECKey(path string, key *ecdsa.PrivateKey) error {
-	b, err := x509.MarshalECPrivateKey(key)
-	if err != nil {
-		return fmt.Errorf("marshal key: %w", err)
+// mqttSANs splits the certificate names into DNS names and IP addresses.
+// localhost and 127.0.0.1 are always present so local tools keep working.
+func mqttSANs(names []string) ([]string, []net.IP) {
+	loopback := net.IPv4(127, 0, 0, 1)
+	dns := []string{}
+	ips := []net.IP{loopback}
+	for _, n := range names {
+		if ip := net.ParseIP(n); ip != nil {
+			if !ip.Equal(loopback) {
+				ips = append(ips, ip)
+			}
+			continue
+		}
+		dns = append(dns, n)
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
-	if err != nil {
-		return fmt.Errorf("create %s: %w", path, err)
+	if !slices.Contains(dns, "localhost") {
+		dns = append(dns, "localhost")
 	}
-	defer f.Close()
-	return pem.Encode(f, &pem.Block{Type: "EC PRIVATE KEY", Bytes: b})
+	return dns, ips
 }

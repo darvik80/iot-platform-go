@@ -148,7 +148,7 @@ RPC-команда (платформа выделяет device-facing `id`):
 ### Проверка
 
 1. **Deploy** в Node-RED — на MQTT-ноде должен появиться зелёный статус `connect`.
-2. Дашборд → **MQTT**: в таблице *Connected clients* видна строка с kind = `plugin` и username `extplg_{account_slug}_{plugin_id}`; статус плагина в Settings → External Plugins становится `online`.
+2. Дашборд → **Транспорт** → **MQTT**: в таблице *Connected clients* видна строка с kind = `plugin` и username `extplg_{account_slug}_{plugin_id}`; статус плагина в Settings → External Plugins становится `online`.
 
 ### Устранение проблем
 

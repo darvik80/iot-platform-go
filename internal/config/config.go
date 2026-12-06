@@ -35,7 +35,13 @@ type MQTTConfig struct {
 	TLSAddr string
 	TLSCert string
 	TLSKey  string
-	TLSCA   string
+	// TLSCA is the CA devices use to verify the broker. It is served at /api/v1/mqtt/ca.pem
+	// and, when TLSClientAuth is not "none", also verifies client certificates.
+	TLSCA string
+	// TLSClientAuth controls client certificates on the TLS listener: "none" (default,
+	// token auth only), "request" (verify a certificate when one is presented) or
+	// "require" (mutual TLS). Setting TLSCA alone does not enable mutual TLS.
+	TLSClientAuth string
 
 	// Highest topic alias an MQTT 5 client may use on one connection in each
 	// direction; announced in CONNACK. 0 turns topic aliases off.
@@ -51,6 +57,16 @@ type MQTTConfig struct {
 	// behind a reverse proxy / CDN (e.g. wss://iot.example.com/mqtt) instead of
 	// ws://{broker host}:{WS port}/. Empty = derive from the broker host.
 	PublicWSURL string
+}
+
+type CoAPConfig struct {
+	Enabled     bool
+	Addr        string // plain UDP, e.g. ":5683" (empty = disabled)
+	DTLSAddr    string // CoAPS over DTLS PSK, e.g. ":5684" (empty = disabled)
+	IdleTimeout time.Duration
+
+	PublicPort     int
+	PublicDTLSPort int
 }
 
 type AuthConfig struct {
@@ -103,6 +119,7 @@ type Config struct {
 	HTTP      HTTPConfig
 	Metrics   MetricsConfig
 	MQTT      MQTTConfig
+	CoAP      CoAPConfig
 	Auth      AuthConfig
 	Email     EmailConfig
 	Register  RegisterConfig
@@ -113,6 +130,7 @@ type Config struct {
 	Timezone  string
 	LogLevel  string
 	LogFormat string // text | json
+	LogDir    string // per-component log files: <LogDir>/{platform,web,mqtt}/; empty = stdout only
 	DataDir   string
 	Admin     AdminConfig
 	Bootstrap BootstrapConfig
@@ -187,12 +205,13 @@ func Load() Config {
 			Addr: getenv("METRICS_ADDR", ":9102"),
 		},
 		MQTT: MQTTConfig{
-			Addr:    getenv("MQTT_ADDR", ":1883"),
-			WSAddr:  getenv("MQTT_WS_ADDR", ":8083"),
-			TLSAddr: getenv("MQTT_TLS_ADDR", ":8883"),
-			TLSCert: getenv("MQTT_TLS_CERT", ""),
-			TLSKey:  getenv("MQTT_TLS_KEY", ""),
-			TLSCA:   getenv("MQTT_TLS_CA", ""),
+			Addr:          getenv("MQTT_ADDR", ":1883"),
+			WSAddr:        getenv("MQTT_WS_ADDR", ":8083"),
+			TLSAddr:       getenv("MQTT_TLS_ADDR", ":8883"),
+			TLSCert:       getenv("MQTT_TLS_CERT", ""),
+			TLSKey:        getenv("MQTT_TLS_KEY", ""),
+			TLSCA:         getenv("MQTT_TLS_CA", ""),
+			TLSClientAuth: strings.ToLower(strings.TrimSpace(getenv("MQTT_TLS_CLIENT_AUTH", "none"))),
 
 			TopicAliasMax: getenvInt("MQTT_TOPIC_ALIAS_MAX", 10),
 
@@ -200,6 +219,14 @@ func Load() Config {
 			PublicWSPort:  getenvInt("MQTT_WS_PUBLIC_PORT", 0),
 			PublicTLSPort: getenvInt("MQTT_TLS_PUBLIC_PORT", 0),
 			PublicWSURL:   strings.TrimSpace(getenv("MQTT_WS_PUBLIC_URL", "", "PLATFORM_MQTT_WS_PUBLIC_URL")),
+		},
+		CoAP: CoAPConfig{
+			Enabled:        getenvBool("COAP_ENABLED", true),
+			Addr:           getenv("COAP_ADDR", ":5683"),
+			DTLSAddr:       getenv("COAP_DTLS_ADDR", ":5684"),
+			IdleTimeout:    time.Duration(getenvInt("COAP_IDLE_TIMEOUT_SEC", 180)) * time.Second,
+			PublicPort:     getenvInt("COAP_PUBLIC_PORT", 0),
+			PublicDTLSPort: getenvInt("COAP_DTLS_PUBLIC_PORT", 0),
 		},
 		Auth: AuthConfig{
 			JWTSecret: getenv("JWT_SECRET", DevJWTSecret, "AUTH_JWT_SECRET"),
@@ -240,6 +267,7 @@ func Load() Config {
 		Timezone:  strings.TrimSpace(getenv("TIMEZONE", "UTC")),
 		LogLevel:  strings.ToLower(strings.TrimSpace(getenv("LOG_LEVEL", "info"))),
 		LogFormat: strings.ToLower(strings.TrimSpace(getenv("LOG_FORMAT", "text"))),
+		LogDir:    strings.TrimSpace(getenv("LOG_DIR", "")),
 		DataDir:   dataDir,
 		Admin: AdminConfig{
 			Email:    getenv("ADMIN_EMAIL", "admin@cogitor.local"),
@@ -312,6 +340,26 @@ func (m MQTTConfig) PublicPort() int {
 		return m.PublicTCPPort
 	}
 	return parseListenPort(m.Addr, 1883)
+}
+
+func (c CoAPConfig) PublicUDPPort() int {
+	if !c.Enabled || strings.TrimSpace(c.Addr) == "" {
+		return 0
+	}
+	if c.PublicPort > 0 {
+		return c.PublicPort
+	}
+	return parseListenPort(c.Addr, 5683)
+}
+
+func (c CoAPConfig) PublicDTLSPortNum() int {
+	if !c.Enabled || strings.TrimSpace(c.DTLSAddr) == "" {
+		return 0
+	}
+	if c.PublicDTLSPort > 0 {
+		return c.PublicDTLSPort
+	}
+	return parseListenPort(c.DTLSAddr, 5684)
 }
 
 // PublicURL is mqtt://{BROKER_HOST_PUBLIC}:{MQTT_PORT}.

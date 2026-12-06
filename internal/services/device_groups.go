@@ -121,7 +121,7 @@ func (p *Platform) GetDeviceGroupMembers(accountID, groupID int64) ([]int64, err
 		return nil, err
 	}
 	if g.ScopeType != "manual" {
-		return p.ResolveScope(models.Scope{Type: models.ScopeType(g.ScopeType), GroupID: groupID})
+		return p.resolveGroupScope(accountID, g)
 	}
 	rows, err := p.DB.Query(`SELECT device_id FROM device_group_members WHERE group_id=? ORDER BY device_id`, groupID)
 	if err != nil {
@@ -138,6 +138,48 @@ func (p *Platform) GetDeviceGroupMembers(accountID, groupID int64) ([]int64, err
 	}
 	if ids == nil {
 		ids = []int64{}
+	}
+	return ids, rows.Err()
+}
+
+// resolveGroupScope returns the device IDs of a product- or tag-scoped group,
+// restricted to the group's account. Values come from the group's scope_filter.
+func (p *Platform) resolveGroupScope(accountID int64, g *models.DeviceGroup) ([]int64, error) {
+	var filter struct {
+		ProductID int64  `json:"product_id"`
+		Tag       string `json:"tag"`
+	}
+	if err := json.Unmarshal([]byte(g.ScopeFilter), &filter); err != nil {
+		return nil, fmt.Errorf("%w: invalid scope_filter JSON", ErrGroupInvalid)
+	}
+	var rows *sql.Rows
+	var err error
+	switch g.ScopeType {
+	case "product":
+		if filter.ProductID <= 0 {
+			return []int64{}, nil
+		}
+		rows, err = p.DB.Query(`SELECT d.id FROM devices d JOIN products pr ON pr.id=d.product_pk WHERE pr.id=? AND pr.account_id=? ORDER BY d.id`, filter.ProductID, accountID)
+	case "tag":
+		tag := strings.TrimSpace(filter.Tag)
+		if tag == "" {
+			return []int64{}, nil
+		}
+		rows, err = p.DB.Query(`SELECT device_id FROM device_tags WHERE account_id=? AND tag=? ORDER BY device_id`, accountID, tag)
+	default:
+		return nil, fmt.Errorf("unknown scope type: %s", g.ScopeType)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
 	}
 	return ids, rows.Err()
 }
@@ -173,68 +215,104 @@ func (p *Platform) SetDeviceGroupMembers(accountID, groupID int64, deviceIDs []i
 	return tx.Commit()
 }
 
-func (p *Platform) ResolveScope(scope models.Scope) ([]int64, error) {
+// ResolveScope returns the device primary keys covered by scope, restricted to accountID.
+// Tag and product scopes use the same membership rules as device groups; group scopes
+// include manual members and dynamic product/tag groups. Unbounded — prefer
+// ResolveScopeCapped for monitoring paths that must not fan out without a limit.
+func (p *Platform) ResolveScope(accountID int64, scope models.Scope) ([]int64, error) {
+	return p.resolveScope(accountID, scope, 0)
+}
+
+// ResolveScopeCapped is ResolveScope with a hard upper bound. When the match set
+// exceeds limit it returns an error instead of a truncated list.
+func (p *Platform) ResolveScopeCapped(accountID int64, scope models.Scope, limit int) ([]int64, error) {
+	if limit <= 0 {
+		return nil, fmt.Errorf("invalid scope limit")
+	}
+	return p.resolveScope(accountID, scope, limit)
+}
+
+func (p *Platform) resolveScope(accountID int64, scope models.Scope, limit int) ([]int64, error) {
+	if accountID <= 0 {
+		return nil, fmt.Errorf("invalid account")
+	}
+	fetchLimit := 0
+	if limit > 0 {
+		fetchLimit = limit + 1 // one extra row detects overflow without a COUNT(*)
+	}
 	switch scope.Type {
 	case models.ScopeDevice:
 		if scope.DeviceID <= 0 {
 			return nil, fmt.Errorf("invalid device_id")
+		}
+		var owned int
+		if err := p.DB.QueryRow(`SELECT COUNT(*) FROM devices d JOIN products pr ON pr.id=d.product_pk WHERE d.id=? AND pr.account_id=?`, scope.DeviceID, accountID).Scan(&owned); err != nil {
+			return nil, err
+		}
+		if owned != 1 {
+			return nil, fmt.Errorf("device does not belong to account")
 		}
 		return []int64{scope.DeviceID}, nil
 	case models.ScopeGroup:
 		if scope.GroupID <= 0 {
 			return nil, fmt.Errorf("invalid group_id")
 		}
-		rows, err := p.DB.Query(`SELECT device_id FROM device_group_members WHERE group_id=?`, scope.GroupID)
+		ids, err := p.GetDeviceGroupMembers(accountID, scope.GroupID)
 		if err != nil {
 			return nil, err
 		}
-		defer rows.Close()
-		var ids []int64
-		for rows.Next() {
-			var id int64
-			if err := rows.Scan(&id); err != nil {
-				return nil, err
-			}
-			ids = append(ids, id)
-		}
-		return ids, rows.Err()
+		return capScopeIDs(ids, limit)
 	case models.ScopeProduct:
 		if scope.ProductID <= 0 {
 			return nil, fmt.Errorf("invalid product_id")
 		}
-		rows, err := p.DB.Query(`SELECT id FROM devices WHERE product_pk=?`, scope.ProductID)
-		if err != nil {
-			return nil, err
+		q := `SELECT d.id FROM devices d JOIN products pr ON pr.id=d.product_pk WHERE pr.id=? AND pr.account_id=? ORDER BY d.id`
+		args := []any{scope.ProductID, accountID}
+		if fetchLimit > 0 {
+			q += ` LIMIT ?`
+			args = append(args, fetchLimit)
 		}
-		defer rows.Close()
-		var ids []int64
-		for rows.Next() {
-			var id int64
-			if err := rows.Scan(&id); err != nil {
-				return nil, err
-			}
-			ids = append(ids, id)
-		}
-		return ids, rows.Err()
+		return p.queryScopeIDs(q, args, limit)
 	case models.ScopeTag:
-		if scope.Tag == "" {
+		tag := strings.TrimSpace(scope.Tag)
+		if tag == "" {
 			return nil, fmt.Errorf("invalid tag")
 		}
-		rows, err := p.DB.Query(`SELECT id FROM devices WHERE json_extract(tags, '$') LIKE ?`, `%"`+scope.Tag+`"%`)
-		if err != nil {
-			return nil, err
+		q := `SELECT device_id FROM device_tags WHERE account_id=? AND tag=? ORDER BY device_id`
+		args := []any{accountID, tag}
+		if fetchLimit > 0 {
+			q += ` LIMIT ?`
+			args = append(args, fetchLimit)
 		}
-		defer rows.Close()
-		var ids []int64
-		for rows.Next() {
-			var id int64
-			if err := rows.Scan(&id); err != nil {
-				return nil, err
-			}
-			ids = append(ids, id)
-		}
-		return ids, rows.Err()
+		return p.queryScopeIDs(q, args, limit)
 	default:
 		return nil, fmt.Errorf("unknown scope type: %s", scope.Type)
 	}
+}
+
+func (p *Platform) queryScopeIDs(q string, args []any, limit int) ([]int64, error) {
+	rows, err := p.DB.Query(q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return capScopeIDs(ids, limit)
+}
+
+func capScopeIDs(ids []int64, limit int) ([]int64, error) {
+	if limit > 0 && len(ids) > limit {
+		return nil, fmt.Errorf("scope matches more than %d devices", limit)
+	}
+	return ids, nil
 }

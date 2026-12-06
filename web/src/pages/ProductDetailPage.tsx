@@ -125,13 +125,13 @@ export function ProductDetailPage() {
             try {
               const updated = await api<Product>(`/products/${p.id}/esp-defaults`, { method: 'POST', body: '{}' });
               applyProduct(updated);
-              setStatus('ESP presets restored');
+              setStatus('Presets restored');
             } catch (e) {
               toast.error(errorMsg(e));
             }
           }}
         >
-          Reset to ESP presets
+          Reset to Presets
         </button>
         <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => void persist()}>
           {busy ? t('common.loading') : t('common.save')}

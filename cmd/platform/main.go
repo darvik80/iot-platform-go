@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -14,8 +15,10 @@ import (
 	"time"
 
 	"cogitor-iot-platform/internal/api"
+	coapserver "cogitor-iot-platform/internal/coap"
 	"cogitor-iot-platform/internal/config"
 	"cogitor-iot-platform/internal/db"
+	"cogitor-iot-platform/internal/logs"
 	"cogitor-iot-platform/internal/metrics"
 	mqttbroker "cogitor-iot-platform/internal/mqtt"
 	"cogitor-iot-platform/internal/services"
@@ -30,26 +33,30 @@ var (
 )
 
 func main() {
-	cfg, log := initConfig()
+	cfg, ls := initConfig()
+	defer ls.Close()
 
-	database, plat, setupService := initDatabase(cfg, log)
+	database, plat, setupService := initDatabase(cfg, ls)
 	defer database.Close()
 
-	startPlatform(cfg, log, database, plat, setupService)
+	startPlatform(cfg, ls, database, plat, setupService)
 }
 
-// initConfig loads YAML configs, builds Config and creates the logger.
-func initConfig() (config.Config, *slog.Logger) {
+// initConfig loads YAML configs, builds Config and creates the component loggers.
+func initConfig() (config.Config, *logs.Set) {
 	loaded, errs := config.LoadFiles(false)
 	cfg := config.Load()
 
-	var log *slog.Logger
-	opts := &slog.HandlerOptions{Level: cfg.SlogLevel()}
-	if cfg.LogFormat == "json" {
-		log = slog.New(slog.NewJSONHandler(os.Stdout, opts))
-	} else {
-		log = slog.New(slog.NewTextHandler(os.Stdout, opts))
+	ls, err := logs.New(logs.Options{
+		Dir:   cfg.LogDir,
+		Level: cfg.SlogLevel(),
+		JSON:  cfg.LogFormat == "json",
+	})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "logging setup failed:", err)
+		os.Exit(1)
 	}
+	log := ls.Platform
 	slog.SetDefault(log)
 
 	for _, err := range errs {
@@ -64,6 +71,7 @@ func initConfig() (config.Config, *slog.Logger) {
 		"metrics_addr", cfg.Metrics.Addr,
 		"mqtt_addr", cfg.MQTT.Addr,
 		"data_dir", cfg.DataDir,
+		"log_dir", cfg.LogDir,
 		"email_mode", cfg.Email.EffectiveMode(),
 		"smtp_host", cfg.Email.SMTPHost,
 		"version", Version,
@@ -74,12 +82,13 @@ func initConfig() (config.Config, *slog.Logger) {
 	} else {
 		log.Info("google oauth disabled — configure via setup wizard or config.yml")
 	}
-	return cfg, log
+	return cfg, ls
 }
 
 // initDatabase opens the database or runs the setup wizard if needed.
 // Returns the database, platform service, and optionally the setup service.
-func initDatabase(cfg config.Config, log *slog.Logger) (*db.DB, *services.Platform, *services.SetupService) {
+func initDatabase(cfg config.Config, ls *logs.Set) (*db.DB, *services.Platform, *services.SetupService) {
+	log := ls.Platform
 	if cfg.Database.Driver != "" && cfg.Database.DSN != "" {
 		database, err := db.Open(cfg.Database.Driver, cfg.Database.DSN)
 		if err != nil {
@@ -90,7 +99,7 @@ func initDatabase(cfg config.Config, log *slog.Logger) (*db.DB, *services.Platfo
 		if dbIsEmpty(database) {
 			database.Close()
 			log.Info("empty database detected, enabling setup wizard")
-			return runSetupWizard(cfg, log)
+			return runSetupWizard(cfg, ls)
 		}
 
 		ensureJWTSecret(database, &cfg, log)
@@ -103,7 +112,7 @@ func initDatabase(cfg config.Config, log *slog.Logger) (*db.DB, *services.Platfo
 	}
 
 	log.Info("no database configured, enabling setup wizard")
-	return runSetupWizard(cfg, log)
+	return runSetupWizard(cfg, ls)
 }
 
 // dbIsEmpty returns true if the database has no users and no accounts.
@@ -120,9 +129,10 @@ func dbIsEmpty(database *db.DB) bool {
 
 // runSetupWizard starts the setup-only HTTP server, waits for completion,
 // reloads config and opens the database configured by the wizard.
-func runSetupWizard(cfg config.Config, log *slog.Logger) (*db.DB, *services.Platform, *services.SetupService) {
+func runSetupWizard(cfg config.Config, ls *logs.Set) (*db.DB, *services.Platform, *services.SetupService) {
+	log := ls.Platform
 	setupService := services.NewSetupService(log)
-	srv, httpServer := startSetupHTTP(cfg, setupService, log)
+	srv, httpServer := startSetupHTTP(cfg, setupService, ls)
 
 	waitForSetup(setupService)
 	_ = httpServer.Shutdown(context.Background())
@@ -161,6 +171,10 @@ func runSetupWizard(cfg config.Config, log *slog.Logger) (*db.DB, *services.Plat
 
 // ensureJWTSecret refuses to sign tokens with the publicly known dev secret.
 func ensureJWTSecret(database *db.DB, cfg *config.Config, log *slog.Logger) {
+	if config.DevJWTSecretConfigured() {
+		log.Error("JWT_SECRET is set to the public development value; refusing to start. Unset it (a secret is then generated and stored) or set a strong secret")
+		os.Exit(1)
+	}
 	src, err := services.EnsureJWTSecret(database, cfg)
 	if err != nil {
 		log.Error("jwt secret unavailable", "err", err)
@@ -175,7 +189,8 @@ func ensureJWTSecret(database *db.DB, cfg *config.Config, log *slog.Logger) {
 }
 
 // startSetupHTTP creates and starts the setup-only HTTP server.
-func startSetupHTTP(cfg config.Config, setupService *services.SetupService, log *slog.Logger) (*api.Server, *http.Server) {
+func startSetupHTTP(cfg config.Config, setupService *services.SetupService, ls *logs.Set) (*api.Server, *http.Server) {
+	log := ls.Platform
 	var spa fs.FS
 	if embedded, err := webui.FS(); err == nil {
 		spa = embedded
@@ -183,7 +198,7 @@ func startSetupHTTP(cfg config.Config, setupService *services.SetupService, log 
 		spa = disk
 	}
 
-	srv := &api.Server{Setup: setupService, SpaFS: spa}
+	srv := &api.Server{Setup: setupService, SpaFS: spa, Log: ls.Web}
 	httpServer := &http.Server{Addr: cfg.HTTP.Addr, Handler: srv.Router()}
 
 	log.Info("setup wizard listening", "addr", cfg.HTTP.Addr)
@@ -208,7 +223,8 @@ func waitForSetup(s *services.SetupService) {
 
 // startPlatform boots the MQTT broker, plugins, retention loop and HTTP server,
 // then blocks until a shutdown signal is received.
-func startPlatform(cfg config.Config, log *slog.Logger, database *db.DB, plat *services.Platform, setupService *services.SetupService) {
+func startPlatform(cfg config.Config, ls *logs.Set, database *db.DB, plat *services.Platform, setupService *services.SetupService) {
+	log := ls.Platform
 	_ = plat.ReloadDeviceMaps()
 
 	metrics.SetBuildInfo(Version, Commit)
@@ -219,12 +235,22 @@ func startPlatform(cfg config.Config, log *slog.Logger, database *db.DB, plat *s
 	hub := ws.NewHub()
 	plat.SetHub(hub)
 
-	brk := mqttbroker.New(cfg, plat, log)
+	brk := mqttbroker.New(cfg, plat, ls.MQTT)
 	plat.SetPublisher(brk)
 	plat.SetMQTTSession(brk)
 	if err := brk.Start(); err != nil {
 		log.Error("mqtt broker failed", "addr", cfg.MQTT.Addr, "err", err)
 		os.Exit(1)
+	}
+
+	var coapSrv *coapserver.Server
+	if cfg.CoAP.Enabled {
+		coapSrv = coapserver.New(cfg.CoAP, plat, log)
+		plat.CoAP = coapSrv
+		if err := coapSrv.Start(context.Background()); err != nil {
+			log.Error("coap server failed", "addr", cfg.CoAP.Addr, "dtls_addr", cfg.CoAP.DTLSAddr, "err", err)
+			os.Exit(1)
+		}
 	}
 	metrics.SetMQTTClientProvider(func() map[string]int {
 		out := map[string]int{}
@@ -256,7 +282,7 @@ func startPlatform(cfg config.Config, log *slog.Logger, database *db.DB, plat *s
 	if u, err := url.Parse(cfg.Platform.PublicBaseURL); err == nil && u.Host != "" {
 		hub.AllowedHosts = append(hub.AllowedHosts, u.Host)
 	}
-	srv := &api.Server{Plat: plat, Hub: hub, SpaFS: spa, Setup: setupService, Version: Version, Commit: Commit}
+	srv := &api.Server{Plat: plat, Hub: hub, SpaFS: spa, Setup: setupService, Version: Version, Commit: Commit, Log: ls.Web}
 	httpServer := &http.Server{
 		Addr:         cfg.HTTP.Addr,
 		Handler:      srv.Router(),
@@ -292,7 +318,10 @@ func startPlatform(cfg config.Config, log *slog.Logger, database *db.DB, plat *s
 	_ = httpServer.Shutdown(shutdownCtx)
 	_ = metricsServer.Shutdown(shutdownCtx)
 
-	// Close MQTT broker (disconnects all MQTT clients)
+	// Close MQTT broker and CoAP server
+	if coapSrv != nil {
+		coapSrv.Close()
+	}
 	brk.Close()
 	select {
 	case <-monitoringDone:

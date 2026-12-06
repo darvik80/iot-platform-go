@@ -148,7 +148,7 @@ Denied: `platform/v1/events/#`, `#`, `+`, other accounts' `platform/v1/events/{o
 ### Verification
 
 1. **Deploy** in Node-RED — the MQTT node should show a green `connect` status.
-2. Dashboard → **MQTT**: the *Connected clients* table should show a row with kind = `plugin` and username `extplg_{account_slug}_{plugin_id}`; the plugin status in Settings → External Plugins becomes `online`.
+2. Dashboard → **Transport** → **MQTT**: the *Connected clients* table should show a row with kind = `plugin` and username `extplg_{account_slug}_{plugin_id}`; the plugin status in Settings → External Plugins becomes `online`.
 
 ### Troubleshooting
 

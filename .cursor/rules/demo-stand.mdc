@@ -1,0 +1,36 @@
+---
+description: Use the local demo stand script (.local/demo-stand/demo.ps1) when verifying UI changes, testing mobile layouts, or refreshing screenshots and docs
+alwaysApply: false
+---
+
+# Local Demo Stand for UI Verification & Screenshots
+
+When asked to verify UI changes in a browser, check mobile viewports, or refresh screenshots/docs, use the local demo stand instead of manually assembling temp instances or touching production.
+
+## Quick Commands
+
+```powershell
+# Start (builds UI + Go binary if missing, runs setup & seeds demo data on first run)
+.\.local\demo-stand\demo.ps1 start
+
+# Rebuild UI + binary after code changes and start
+.\.local\demo-stand\demo.ps1 start -Rebuild
+
+# Wipe DB/data and re-seed from scratch
+.\.local\demo-stand\demo.ps1 reset -Rebuild
+
+# Stop when finished
+.\.local\demo-stand\demo.ps1 stop
+```
+
+## Defaults
+
+- **URL**: `http://127.0.0.1:18080` (MQTT `127.0.0.1:11883`, CoAP `127.0.0.1:15683`)
+- **Login**: `admin@demo.local` / `DemoPass1234!`
+- **Location**: `.local/demo-stand/` (git-excluded via `.git/info/exclude`; never commit)
+
+## Workflow
+
+1. Run `.\.local\demo-stand\demo.ps1 start -Rebuild` (or `reset -Rebuild` for a clean DB).
+2. Open `http://127.0.0.1:18080` in the browser, sign in with the demo credentials above, and inspect pages / capture screenshots (`docs/images/*.png`).
+3. Always run `.\.local\demo-stand\demo.ps1 stop` after finishing so no background `platform.exe` remains running.

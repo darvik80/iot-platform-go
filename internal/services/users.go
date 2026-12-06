@@ -53,14 +53,14 @@ func (p *Platform) EnsureAdmin() error {
 	}
 
 	// Ensure migration columns filled for bootstrap admin if needed.
-	_, _ = p.DB.Exec(`UPDATE users SET login=? WHERE (login IS NULL OR login='') AND email=?`,
+	p.execBestEffort(`UPDATE users SET login=? WHERE (login IS NULL OR login='') AND email=?`,
 		p.Cfg.Admin.Login, p.Cfg.Admin.Email)
-	_, _ = p.DB.Exec(`UPDATE users SET email_verified=1 WHERE email=?`, p.Cfg.Admin.Email)
+	p.execBestEffort(`UPDATE users SET email_verified=1 WHERE email=?`, p.Cfg.Admin.Email)
 
 	if p.PlatformAdminID() == 0 {
 		var id int64
 		if err := p.DB.QueryRow(`SELECT id FROM users WHERE role=? ORDER BY id LIMIT 1`, models.RoleAdmin).Scan(&id); err == nil {
-			_, _ = p.DB.Exec(`INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`,
+			p.execBestEffort(`INSERT INTO settings(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`,
 				PlatformAdminSettingKey, strconv.FormatInt(id, 10))
 			p.Log.Info("platform admin assigned", "user_id", id)
 		}
@@ -328,7 +328,7 @@ func (p *Platform) VerifyEmail(token string) (*models.User, error) {
 	if err != nil {
 		return nil, err
 	}
-	_, _ = p.DB.Exec(`DELETE FROM email_verifications WHERE user_id=?`, userID)
+	p.execBestEffort(`DELETE FROM email_verifications WHERE user_id=?`, userID)
 	return p.GetUser(userID)
 }
 
@@ -363,6 +363,27 @@ func (p *Platform) Login(identity, password string) (*models.User, string, error
 	}
 	p.Audit(activeID, &u.ID, "user", "login", "auth", u.Login, map[string]any{"method": "password"})
 	return u, tok, nil
+}
+
+// RecordLoginAttempt audits a rejected sign-in (action "login_failed") or a
+// sign-in refused by the rate limiter ("login_blocked"). The password is never
+// stored. When the identity matches a user, the entry belongs to that user's
+// active account so the account's admins can see attempts against their members;
+// unknown identities are recorded in the platform scope (account_id NULL).
+func (p *Platform) RecordLoginAttempt(action, identity, reason, remote string) {
+	identity = strings.TrimSpace(identity)
+	if len(identity) > 120 {
+		identity = identity[:120]
+	}
+	detail := map[string]any{"identity": identity, "reason": reason, "ip": remote}
+	u, err := p.FindUserByLoginOrEmail(identity)
+	if err != nil || u == nil {
+		p.Audit(0, nil, "anonymous", action, "auth", "", detail)
+		return
+	}
+	_, activeID, _ := p.LoadAccountRefs(u.ID)
+	uid := u.ID
+	p.Audit(activeID, &uid, "anonymous", action, "auth", u.Login, detail)
 }
 
 // LoadAccountRefs queries account memberships for a user and returns
@@ -514,7 +535,7 @@ func (p *Platform) UserByAPIToken(token string) (*models.User, int64, error) {
 	if err != nil {
 		return nil, 0, err
 	}
-	_, _ = p.DB.Exec(`UPDATE api_tokens SET last_used_at=? WHERE token_hash=?`, db.NowMS(), h)
+	p.execBestEffort(`UPDATE api_tokens SET last_used_at=? WHERE token_hash=?`, db.NowMS(), h)
 	u, err := p.GetUser(id)
 	return u, accID, err
 }
@@ -667,7 +688,7 @@ func (p *Platform) GoogleCallback(ctx context.Context, code, state string) (*mod
 	if err != nil {
 		return nil, "", errors.New("invalid oauth state")
 	}
-	_, _ = p.DB.Exec(`DELETE FROM oauth_states WHERE state=?`, state)
+	p.execBestEffort(`DELETE FROM oauth_states WHERE state=?`, state)
 
 	tokenURL := "https://oauth2.googleapis.com/token"
 	form := url.Values{}
@@ -759,7 +780,7 @@ func (p *Platform) upsertGoogleUser(sub, email, name string, emailVerified bool)
 	row := p.DB.QueryRow(`SELECT id FROM users WHERE google_sub=?`, sub)
 	var id int64
 	if err := row.Scan(&id); err == nil {
-		_, _ = p.DB.Exec(`UPDATE users SET email_verified=1, updated_at=? WHERE id=?`, now, id)
+		p.execBestEffort(`UPDATE users SET email_verified=1, updated_at=? WHERE id=?`, now, id)
 		return p.GetUser(id)
 	}
 

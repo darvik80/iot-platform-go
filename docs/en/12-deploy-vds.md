@@ -138,6 +138,11 @@ There is no admin in env (`ADMIN_*` variables are ignored). On the first start t
 
 ```nginx
 # /etc/nginx/sites-available/iot-platform
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
 server {
     listen 443 ssl http2;
     server_name iot.cogitor.dev;
@@ -145,22 +150,16 @@ server {
     ssl_certificate     /etc/letsencrypt/live/iot.cogitor.dev/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/iot.cogitor.dev/privkey.pem;
 
-    # Dashboard + API
+    # Dashboard + API (WebSocket upgrades for /api/v1/ws)
     location / {
         proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
-    }
-
-    # WebSocket (dashboard real-time)
-    location /api/v1/ws {
-        proxy_pass http://127.0.0.1:8080;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";
-        proxy_set_header Host $host;
         proxy_read_timeout 86400;
     }
 
@@ -169,7 +168,7 @@ server {
         proxy_pass http://127.0.0.1:8083;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection "upgrade";
+        proxy_set_header Connection $connection_upgrade;
         proxy_set_header Host $host;
         proxy_read_timeout 86400;
     }
@@ -314,7 +313,7 @@ sudo dpkg -i dist/iot-platform_<version>_amd64.deb
 | Logs | `/var/log/iot-platform/platform.log` (rotated by `/etc/logrotate.d/iot-platform`) |
 | systemd unit | `/lib/systemd/system/iot-platform.service` (source: `deb/iot-platform.service`) |
 
-The unit runs as `iot-platform` with `WorkingDirectory=/opt/iot-platform`, `EnvironmentFile=/opt/iot-platform/etc/.env` (optional) and `ProtectSystem=strict` with `ReadWritePaths=/opt/iot-platform/etc /opt/iot-platform/lib /var/log/iot-platform`. `postinst` enables and (re)starts the service and prints the wizard URL `http://<host>:8080`. Because `/opt/iot-platform/etc` is writable, the wizard persists its result to `/opt/iot-platform/etc/config.yml`; upgrades keep that file. The same setup-wizard security caveats apply — finish it before exposing port 8080.
+The platform unit runs as `iot-platform` with `WorkingDirectory=/opt/iot-platform`, optional `EnvironmentFile=/opt/iot-platform/etc/.env` and `ProtectSystem=strict` with `ReadWritePaths=/opt/iot-platform/etc /opt/iot-platform/lib /var/log/iot-platform`. `postinst` enables and (re)starts the service and prints the wizard URL `http://<host>:8080`. Because `/opt/iot-platform/etc` is writable, the wizard persists its result to `/opt/iot-platform/etc/config.yml`; upgrades keep that file. The same setup-wizard security caveats apply — finish it before exposing port 8080.
 
 ---
 

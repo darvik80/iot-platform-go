@@ -82,7 +82,7 @@ Define how telemetry keys are displayed in the dashboard — labels, units, grou
 | `format` | Display format: `bytes` \| `percent` \| `duration` \| `bool` \| `rssi` \| `number` \| `text` |
 | `description` | Description (optional) |
 
-New products receive **ESP presets** automatically (`rpc-list`, `reboot` + system metrics: DRAM, heap, PSRAM, storage). **Reset to ESP presets** button on the product page restores these values.
+New products receive **ESP presets** automatically (`rpc-list`, `reboot` + system metrics: DRAM, heap, PSRAM, storage). **Reset to Presets** button on the product page restores these values.
 
 ---
 

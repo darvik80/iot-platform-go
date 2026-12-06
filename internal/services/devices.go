@@ -1,7 +1,9 @@
 package services
 
 import (
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
@@ -53,6 +55,20 @@ type DeviceInput struct {
 	AutoOTA     *bool    `json:"auto_ota"`
 	CollectLogs *bool    `json:"collect_logs"`
 	LogLevel    *string  `json:"log_level"`
+	// DTLSPSK issues a separate 32-byte DTLS-PSK key for this device (embed
+	// firmware). The key is returned once in the credentials and changes on
+	// rotate. Leave false for STM32 and other firmware that derives the PSK from
+	// the access token.
+	DTLSPSK bool `json:"dtls_psk"`
+}
+
+// newDTLSPSK returns a fresh 32-byte DTLS-PSK key as 64 hex characters.
+func newDTLSPSK() (string, error) {
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(buf), nil
 }
 
 func validLogLevel(s string) bool {
@@ -185,6 +201,7 @@ func (p *Platform) CreateDevice(accountID int64, in DeviceInput) (*models.Device
 	if in.Name == "" {
 		in.Name = in.DeviceID
 	}
+	in.Tags = normalizeTags(in.Tags)
 	style := in.TopicStyle
 	if style == "" {
 		style = pr.TopicStyleDefault
@@ -237,13 +254,27 @@ func (p *Platform) CreateDevice(accountID int64, in DeviceInput) (*models.Device
 		return nil, nil, err
 	}
 	id, _ := res.LastInsertId()
+	if err := p.syncDeviceTags(pr.AccountID, id, in.Tags); err != nil {
+		_, _ = p.DB.Exec(`DELETE FROM devices WHERE id=?`, id)
+		return nil, nil, err
+	}
+	dtlsPSK := ""
+	if in.DTLSPSK {
+		dtlsPSK, err = newDTLSPSK()
+		if err != nil {
+			return nil, nil, err
+		}
+		if _, err := p.DB.Exec(`UPDATE devices SET dtls_psk=?, updated_at=? WHERE id=?`, dtlsPSK, now, id); err != nil {
+			return nil, nil, err
+		}
+	}
 	if !usesSecret {
 		if _, err := p.DB.Exec(`INSERT INTO device_credentials(device_pk, account_id, token_hash, token_prefix, created_at) VALUES(?,?,?,?,?)`,
 			id, pr.AccountID, hash, prefix, now); err != nil && p.Log != nil {
 			p.Log.Warn("failed to insert device credential history", "device_id", id, "err", err)
 		}
 	}
-	_ = p.ReloadDeviceMaps()
+	p.refreshDeviceMap(id)
 	d, err := p.GetDevice(id)
 	if err != nil {
 		return nil, nil, err
@@ -259,7 +290,7 @@ func (p *Platform) CreateDevice(accountID int64, in DeviceInput) (*models.Device
 			return nil, nil, err
 		}
 	}
-	creds := p.deviceCreds(in.ProductID, in.DeviceID, credential, style)
+	creds := p.deviceCreds(in.ProductID, in.DeviceID, credential, style, dtlsPSK)
 	if p.Log != nil {
 		p.Log.Info("device created", "product", in.ProductID, "device", in.DeviceID, "mqtt_user", creds.Username, "token_prefix", prefix)
 	}
@@ -267,6 +298,13 @@ func (p *Platform) CreateDevice(accountID int64, in DeviceInput) (*models.Device
 }
 
 func (p *Platform) RotateDeviceToken(id int64) (*models.DeviceCredentials, error) {
+	return p.RotateDeviceTokenWithDTLSPSK(id, false)
+}
+
+// RotateDeviceTokenWithDTLSPSK rotates the device credentials. enableDTLSPSK turns on the
+// device's separate DTLS-PSK key and keeps it on for later rotations; false keeps the
+// device's current setting.
+func (p *Platform) RotateDeviceTokenWithDTLSPSK(id int64, enableDTLSPSK bool) (*models.DeviceCredentials, error) {
 	d, err := p.GetDevice(id)
 	if err != nil {
 		return nil, err
@@ -281,6 +319,9 @@ func (p *Platform) RotateDeviceToken(id int64) (*models.DeviceCredentials, error
 	// sessions through the in-memory maps, which still hold the old token.
 	if p.MQTT != nil {
 		p.MQTT.DropDevice(id)
+	}
+	if p.CoAP != nil {
+		p.CoAP.DropDevice(id)
 	}
 	if dl.UsesSecret() {
 		if _, err := p.DB.Exec(`UPDATE devices SET alink_secret=?, updated_at=? WHERE id=?`, credential, now, id); err != nil {
@@ -300,15 +341,26 @@ func (p *Platform) RotateDeviceToken(id int64) (*models.DeviceCredentials, error
 			p.Log.Warn("failed to insert device credential history", "device_id", id, "err", err)
 		}
 	}
-	_ = p.ReloadDeviceMaps()
+	// A separate DTLS-PSK key is rotated together with the token.
+	dtlsPSK := ""
+	if d.DTLSPSKEnabled || enableDTLSPSK {
+		dtlsPSK, err = newDTLSPSK()
+		if err != nil {
+			return nil, err
+		}
+		if _, err := p.DB.Exec(`UPDATE devices SET dtls_psk=?, updated_at=? WHERE id=?`, dtlsPSK, now, id); err != nil {
+			return nil, err
+		}
+	}
+	p.refreshDeviceMap(id)
 	if p.Log != nil {
-		args := []any{"product", d.ProductID, "device", d.DeviceID, "style", d.TopicStyle}
+		args := []any{"product", d.ProductID, "device", d.DeviceID, "style", d.TopicStyle, "dtls_psk", dtlsPSK != ""}
 		if !dl.UsesSecret() {
 			args = append(args, "token_prefix", auth.TokenPrefix(credential))
 		}
 		p.Log.Info("device credential rotated", args...)
 	}
-	return p.deviceCreds(d.ProductID, d.DeviceID, credential, d.TopicStyle), nil
+	return p.deviceCreds(d.ProductID, d.DeviceID, credential, d.TopicStyle, dtlsPSK), nil
 }
 
 func (p *Platform) UpdateDevice(id int64, in DeviceInput) (*models.Device, error) {
@@ -320,8 +372,10 @@ func (p *Platform) UpdateDevice(id int64, in DeviceInput) (*models.Device, error
 		d.Name = in.Name
 	}
 	d.Description = in.Description
+	tagsChanged := false
 	if in.Tags != nil {
-		d.Tags = in.Tags
+		d.Tags = normalizeTags(in.Tags)
+		tagsChanged = true
 	}
 	if in.AutoOTA != nil {
 		d.AutoOTA = *in.AutoOTA
@@ -366,6 +420,11 @@ func (p *Platform) UpdateDevice(id int64, in DeviceInput) (*models.Device, error
 	if err != nil {
 		return nil, err
 	}
+	if tagsChanged {
+		if err := p.syncDeviceTags(d.AccountID, id, d.Tags); err != nil {
+			return nil, err
+		}
+	}
 	if styleChanged {
 		// drop the old style's sessions — switching back requires a fresh
 		// rotate, no silent credential resurrection. Dropping before the
@@ -374,11 +433,11 @@ func (p *Platform) UpdateDevice(id int64, in DeviceInput) (*models.Device, error
 			p.MQTT.DropDevice(id)
 		}
 		if protocol.DialectFor(newStyle).UsesSecret() {
-			_, _ = p.DB.Exec(`UPDATE devices SET topic_style=?, access_token_hash=NULL, token_prefix='', updated_at=? WHERE id=?`, newStyle, db.NowMS(), id)
+			p.execBestEffort(`UPDATE devices SET topic_style=?, access_token_hash=NULL, token_prefix='', updated_at=? WHERE id=?`, newStyle, db.NowMS(), id)
 			now := db.NowMS()
-			_, _ = p.DB.Exec(`UPDATE device_credentials SET revoked_at=? WHERE device_pk=? AND revoked_at IS NULL`, now, id)
+			p.execBestEffort(`UPDATE device_credentials SET revoked_at=? WHERE device_pk=? AND revoked_at IS NULL`, now, id)
 		} else {
-			_, _ = p.DB.Exec(`UPDATE devices SET topic_style=?, alink_secret=NULL, updated_at=? WHERE id=?`, newStyle, db.NowMS(), id)
+			p.execBestEffort(`UPDATE devices SET topic_style=?, alink_secret=NULL, updated_at=? WHERE id=?`, newStyle, db.NowMS(), id)
 		}
 	}
 	if protocol.DialectFor(newStyle).UsesSecret() && secret != "" {
@@ -391,7 +450,7 @@ func (p *Platform) UpdateDevice(id int64, in DeviceInput) (*models.Device, error
 		p.syncLogDesired(d)
 	}
 	if styleChanged || secret != "" || collectLogsChanged || logLevelChanged {
-		_ = p.ReloadDeviceMaps()
+		p.refreshDeviceMap(id)
 	}
 	return p.GetDevice(id)
 }
@@ -409,11 +468,14 @@ func (p *Platform) SetDeviceEnabled(id int64, enabled bool) error {
 	if !enabled && p.MQTT != nil {
 		p.MQTT.DropDevice(id)
 	}
+	if !enabled && p.CoAP != nil {
+		p.CoAP.DropDevice(id)
+	}
 	_, err := p.DB.Exec(`UPDATE devices SET enabled=?, updated_at=? WHERE id=?`, v, db.NowMS(), id)
 	if err != nil {
 		return err
 	}
-	_ = p.ReloadDeviceMaps()
+	p.refreshDeviceMap(id)
 	return nil
 }
 
@@ -424,6 +486,9 @@ func (p *Platform) DeleteDevice(id int64) error {
 	if p.MQTT != nil {
 		p.MQTT.DropDevice(id)
 	}
+	if p.CoAP != nil {
+		p.CoAP.DropDevice(id)
+	}
 	res, err := p.DB.Exec(`DELETE FROM devices WHERE id=?`, id)
 	if err != nil {
 		return err
@@ -432,11 +497,13 @@ func (p *Platform) DeleteDevice(id int64) error {
 	if n == 0 {
 		return errors.New("not found")
 	}
-	_ = p.ReloadDeviceMaps()
+	p.refreshDeviceMap(id)
 	return nil
 }
 
-func (p *Platform) deviceCreds(productID, deviceID, token, style string) *models.DeviceCredentials {
+// deviceCreds builds the credential bundle. dtlsPSK is the separate DTLS-PSK key
+// (hex); when empty, the DTLS block carries the legacy key derived from the token.
+func (p *Platform) deviceCreds(productID, deviceID, token, style, dtlsPSK string) *models.DeviceCredentials {
 	host := p.Cfg.Platform.BrokerHostPublic
 	port := p.Cfg.MQTT.PublicPort()
 	wsURL := p.Cfg.MQTT.WSPublicURL(host)
@@ -477,20 +544,48 @@ func (p *Platform) deviceCreds(productID, deviceID, token, style string) *models
 		c.DeviceSecret = token
 	}
 	c.Snippet = dl.Snippet(productID, deviceID, host, token)
+	if p.Cfg.CoAP.Enabled && p.Cfg.CoAP.PublicDTLSPortNum() > 0 {
+		// The PSK must match what the CoAP DTLS server looks up: the separate
+		// DTLS-PSK key when issued, otherwise the alink secret, otherwise the
+		// SHA-256 of the access token (the value stored in devices.access_token_hash).
+		psk := auth.HashToken(token)
+		if dl.UsesSecret() {
+			psk = token
+		}
+		if dtlsPSK != "" {
+			psk = dtlsPSK
+		}
+		dtlsPort := p.Cfg.CoAP.PublicDTLSPortNum()
+		c.DTLS = &models.DTLSCredentials{
+			Host:     host,
+			Identity: productID + "." + deviceID,
+			PSK:      psk,
+			UDPPort:  p.Cfg.CoAP.PublicUDPPort(),
+			DTLSPort: dtlsPort,
+			URI:      fmt.Sprintf("coaps://%s:%d", host, dtlsPort),
+		}
+	}
 	return c
 }
 
 func (p *Platform) MarkOnline(d *models.Device) {
+	p.MarkOnlineVia(d, "mqtt")
+}
+
+func (p *Platform) MarkOnlineVia(d *models.Device, transport string) {
 	if d.Status == "online" {
 		return
 	}
+	if transport == "" {
+		transport = "mqtt"
+	}
 	now := db.NowMS()
-	_, _ = p.DB.Exec(`UPDATE devices SET status='online', last_seen_at=?, updated_at=? WHERE id=?`, now, now, d.ID)
+	p.execBestEffort(`UPDATE devices SET status='online', last_seen_at=?, updated_at=? WHERE id=?`, now, now, d.ID)
 	d.Status = "online"
 	d.LastSeenAt = &now
-	p.emit(d.AccountID, "device.status", map[string]any{"id": d.ID, "product_id": d.ProductID, "device_id": d.DeviceID, "status": "online", "ts": now})
-	p.publishRules(d.AccountSlug, d.ProductID, d.DeviceID, protocol.BusStatus, map[string]any{"ts": now, "product_id": d.ProductID, "device_id": d.DeviceID, "online": true})
-	_ = p.RecordEvent(d, "", "status", "info", "online", "Device online", now, nil)
+	p.emit(d.AccountID, "device.status", map[string]any{"id": d.ID, "product_id": d.ProductID, "device_id": d.DeviceID, "status": "online", "transport": transport, "ts": now})
+	p.publishRules(d.AccountSlug, d.ProductID, d.DeviceID, protocol.BusStatus, map[string]any{"ts": now, "product_id": d.ProductID, "device_id": d.DeviceID, "online": true, "transport": transport})
+	_ = p.RecordEvent(d, "", "status", "info", "online", "Device online ("+transport+")", now, map[string]any{"transport": transport})
 	p.flushPendingOTA(d)
 	_ = p.maybeAutoOTA(d, d.FwVersion, "main")
 	if d.CollectLogs || d.LogLevel != "" {
@@ -503,7 +598,7 @@ func (p *Platform) MarkOffline(d *models.Device, reason string) {
 		return
 	}
 	now := db.NowMS()
-	_, _ = p.DB.Exec(`UPDATE devices SET status='offline', updated_at=? WHERE id=?`, now, d.ID)
+	p.execBestEffort(`UPDATE devices SET status='offline', updated_at=? WHERE id=?`, now, d.ID)
 	d.Status = "offline"
 	p.emit(d.AccountID, "device.status", map[string]any{"id": d.ID, "product_id": d.ProductID, "device_id": d.DeviceID, "status": "offline", "reason": reason, "ts": now})
 	p.publishRules(d.AccountSlug, d.ProductID, d.DeviceID, protocol.BusStatus, map[string]any{"ts": now, "product_id": d.ProductID, "device_id": d.DeviceID, "online": false, "reason": reason})
@@ -524,7 +619,7 @@ func (p *Platform) RememberMQTTPeer(d *models.Device, remote string) {
 	}
 	d.LastIP = remote
 	now := db.NowMS()
-	_, _ = p.DB.Exec(`UPDATE devices SET last_ip=?, last_seen_at=?, updated_at=? WHERE id=?`, remote, now, now, d.ID)
+	p.execBestEffort(`UPDATE devices SET last_ip=?, last_seen_at=?, updated_at=? WHERE id=?`, remote, now, now, d.ID)
 }
 
 func (p *Platform) MQTTStatus() models.MQTTStatus {
@@ -567,7 +662,7 @@ func (p *Platform) MQTTClientByTokenPrefix(prefix string) *models.MQTTClient {
 
 func (p *Platform) TouchSeen(d *models.Device) {
 	now := db.NowMS()
-	_, _ = p.DB.Exec(`UPDATE devices SET last_seen_at=?, status='online', updated_at=? WHERE id=?`, now, now, d.ID)
+	p.execBestEffort(`UPDATE devices SET last_seen_at=?, status='online', updated_at=? WHERE id=?`, now, now, d.ID)
 }
 
 func (p *Platform) Overview(accountID int64) (models.Overview, error) {

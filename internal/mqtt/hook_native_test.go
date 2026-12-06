@@ -140,7 +140,12 @@ func TestACLNativeDevice(t *testing.T) {
 		{"foreign device uplink", user, protocol.FullUpRoot("home", "h1") + protocol.UpTelemetry, true, false},
 		{"foreign device downlink", user, protocol.FullDownRoot("home", "h1") + "x", false, false},
 		{"own short publish", user, protocol.ShortMe(protocol.ShortTelemetry), true, true},
-		{"short subscribe", user, protocol.PrefixShort + "#", false, true},
+		// Short tree is shared: wildcards and other devices' uplinks are refused,
+		// the device's own downlink topics are allowed.
+		{"short wildcard subscribe denied", user, protocol.PrefixShort + "#", false, false},
+		{"short uplink subscribe denied", user, protocol.ShortMe(protocol.ShortTelemetry), false, false},
+		{"short downlink subscribe", user, protocol.ShortMe(protocol.ShortAttrUpdate), false, true},
+		{"short downlink publish denied", user, protocol.ShortMe(protocol.ShortAttrUpdate), true, false},
 		{"sys topic", user, "$SYS/broker/uptime", false, false},
 		{"sys publish", user, "$SYS/x", true, false},
 		{"unknown user", foreign, up + protocol.UpTelemetry, true, false},
