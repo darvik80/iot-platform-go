@@ -536,8 +536,6 @@ export const en: Record<string, string> = {
   'applets.lang': 'Language',
   'applets.lastSeen': 'Last seen {time}.',
   'applets.create': 'Create',
-  'applets.destroy': 'Destroy',
-  'applets.confirmDestroy': 'Destroy applet {name}? Its resources will be released on the device.',
   'applets.transport': 'Transport',
   'applets.transportActive': 'active',
   'applets.transportConfirm': 'Switch transport to {name}? The device closes the current connection and reconnects, so it may be briefly offline.',

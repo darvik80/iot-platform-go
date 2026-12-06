@@ -26,8 +26,9 @@ import {
 
 // Dynamic applets on the device. Console, install, list/start/stop and details are
 // the same for every firmware. Protocol (stm32 vs embed) only changes which RPC
-// shape carries config/autostart; optional chrome (transport switch, create/destroy)
-// appears when the device reports those capabilities.
+// shape carries config/autostart; optional chrome (transport switch) appears when
+// the device reports those capabilities. Builtin applets stay in the image — no
+// Create/Destroy/Update; Remove is for external only.
 
 type AppletListItem = {
   name: string;
@@ -171,7 +172,7 @@ export function DeviceApplets({
   const ramTotal = running.reduce((sum, r) => sum + (r.ram ?? 0), 0);
   const activeTransport = transport.active;
 
-  const runAction = async (name: string, action: 'start' | 'stop' | 'restart' | 'create' | 'destroy') => {
+  const runAction = async (name: string, action: 'start' | 'stop' | 'restart' | 'create') => {
     setBusy(`${name}:${action}`);
     let scheduled = false;
     try {
@@ -250,18 +251,16 @@ export function DeviceApplets({
     if (isTransport) return buttons;
 
     if (r.state === 'missing') {
-      if (isBuiltin) buttons.push(btn('btn-outline-success', locked, () => void runAction(r.name, 'create'), t('applets.create'), 'create'));
+      // Builtin instances are always present in the image; Create is for external only.
+      if (!isBuiltin) buttons.push(btn('btn-outline-success', locked, () => void runAction(r.name, 'create'), t('applets.create'), 'create'));
       return buttons;
     }
 
     if (!isRunning) {
-      if (r.name !== 'iot') {
+      if (r.name !== 'iot' && !isBuiltin) {
         buttons.push(btn('btn-outline-secondary', locked, () => setInstallTarget({ name: r.name, state: r.state }), t('applets.update'), 'update'));
       }
       buttons.push(btn('btn-outline-success', locked, () => void runAction(r.name, 'start'), busy === `${r.name}:start` ? '…' : t('applets.start'), 'start'));
-      if (isBuiltin) {
-        buttons.push(btn('btn-outline-danger', locked, () => void runAction(r.name, 'destroy'), t('applets.destroy'), 'destroy'));
-      }
       return buttons;
     }
 
@@ -502,8 +501,8 @@ function AppletDetails({
     [info?.manifest?.properties],
   );
   const editorPanel = useMemo(() => findSourceEditorPanel(info?.manifest), [info?.manifest]);
-  const removable = state !== 'running';
-  const removeAction = kind === 'builtin' ? 'destroy' : 'remove';
+  const isBuiltin = kind === 'builtin';
+  const canRemove = !isBuiltin && state !== 'running';
   const hasEditable = formFields.length > 0 || autostart !== undefined;
   const depChip = (name: string, cls: string) => (
     <button key={name} type="button" className={`badge border-0 mono ${cls}`} onClick={() => onOpenApplet(name)}>
@@ -540,11 +539,11 @@ function AppletDetails({
   };
 
   const remove = async () => {
-    const confirmText = removeAction === 'destroy' ? t('applets.confirmDestroy', { name }) : t('applets.confirmRemove', { name });
-    if (!window.confirm(confirmText)) return;
+    if (isBuiltin) return;
+    if (!window.confirm(t('applets.confirmRemove', { name }))) return;
     setBusy(true);
     try {
-      await appletRpc(deviceId, 'applet', { action: removeAction, name });
+      await appletRpc(deviceId, 'applet', { action: 'remove', name });
       await onChanged();
       onClose();
     } catch (e) {
@@ -663,11 +662,13 @@ function AppletDetails({
           </div>
           <div className="modal-footer justify-content-between">
             <span>
-              <span className="d-inline-block" title={!removable ? t('applets.removeNeedsStopped') : undefined}>
-                <button type="button" className="btn btn-outline-danger btn-sm" disabled={!canEdit || !removable || busy || !info} onClick={() => void remove()}>
-                  {removeAction === 'destroy' ? t('applets.destroy') : t('applets.remove')}
-                </button>
-              </span>
+              {!isBuiltin && (
+                <span className="d-inline-block" title={state === 'running' ? t('applets.removeNeedsStopped') : undefined}>
+                  <button type="button" className="btn btn-outline-danger btn-sm" disabled={!canEdit || !canRemove || busy || !info} onClick={() => void remove()}>
+                    {t('applets.remove')}
+                  </button>
+                </span>
+              )}
             </span>
             <div className="d-flex gap-2">
               <button type="button" className="btn btn-secondary" onClick={onClose}>{t('common.close')}</button>

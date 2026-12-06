@@ -536,8 +536,6 @@ export const ru: Record<string, string> = {
   'applets.lang': 'Язык',
   'applets.lastSeen': 'Последний раз на связи: {time}.',
   'applets.create': 'Создать',
-  'applets.destroy': 'Выгрузить',
-  'applets.confirmDestroy': 'Выгрузить апплет {name}? Его ресурсы будут освобождены на устройстве.',
   'applets.transport': 'Транспорт',
   'applets.transportActive': 'активен',
   'applets.transportConfirm': 'Переключить транспорт на {name}? Устройство закроет текущее соединение и переподключится, поэтому может ненадолго стать офлайн.',
