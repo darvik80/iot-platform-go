@@ -188,7 +188,12 @@ function ArrayField({
     <>
       <div className="d-flex align-items-center gap-2 mb-1">
         {field.label && <span className="small text-uppercase muted">{field.label}</span>}
-        <button type="button" className="btn btn-outline-secondary btn-sm" onClick={() => onChange([...value, newItem(field, value)])}>
+        <button
+          type="button"
+          className="btn btn-outline-secondary btn-sm"
+          disabled={field.max != null && value.length >= field.max}
+          onClick={() => onChange([...value, newItem(field, value)])}
+        >
           {field.add_label || 'Add'}
         </button>
       </div>

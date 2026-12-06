@@ -14,6 +14,8 @@ import {
   transportState,
   configSetRequest,
   configFits,
+  appletPropertiesToFormFields,
+  initialAppletConfig,
   EMBED_CONFIG_MAX_BYTES,
   STM32_CONFIG_MAX_BYTES,
   stm32ConfigSupported,
@@ -135,4 +137,67 @@ test('stm32ConfigSupported requires a config object in the applet-config reply',
   assert.equal(stm32ConfigSupported(undefined), false);
   assert.equal(stm32ConfigSupported(null), false);
   assert.equal(stm32ConfigSupported(['config']), false);
+});
+
+test('appletPropertiesToFormFields maps embed types and hides unknown', () => {
+  const fields = appletPropertiesToFormFields([
+    {
+      key: 'strips',
+      type: 'array',
+      label: 'Strips',
+      max: 4,
+      add: { gpio: 16, length: 8 },
+      add_label: 'Add strip',
+      fields: [
+        { key: 'gpio', type: 'number', label: 'GPIO', min: 0 },
+        { key: 'length', type: 'number', label: 'LEDs', min: 1, max: 256 },
+      ],
+    },
+    { key: 'mode', type: 'enum', label: 'Mode', values: ['effect', 'auto'], default: 'effect' },
+    { key: 'tz', type: 'timezone', label: 'Timezone', placeholder: 'empty = local' },
+    {
+      key: 'quiet',
+      type: 'object',
+      label: 'Quiet hours',
+      fields: [
+        { key: 'enabled', type: 'boolean', label: 'Enabled', default: false },
+        { key: 'from', type: 'time', label: 'From', default: '23:00' },
+      ],
+    },
+    { key: 'blob', type: 'wasm', label: 'Nope' },
+  ]);
+  assert.equal(fields.length, 4);
+  assert.equal(fields[0].type, 'array');
+  assert.equal(fields[0].wide, true);
+  assert.equal(fields[0].fields?.[0].type, 'number');
+  assert.equal(fields[1].type, 'select');
+  assert.deepEqual(fields[1].options, [
+    { value: 'effect', label: 'effect' },
+    { value: 'auto', label: 'auto' },
+  ]);
+  assert.equal(fields[2].type, 'timezone');
+  assert.equal(fields[3].type, 'object');
+  assert.equal(fields[3].fields?.[0].type, 'checkbox');
+  assert.equal(fields[3].fields?.[1].type, 'time');
+});
+
+test('initialAppletConfig seeds nested defaults without String(object)', () => {
+  const cfg = initialAppletConfig(
+    [
+      { key: 'strips', type: 'array', add: { gpio: 16 } },
+      {
+        key: 'quiet',
+        type: 'object',
+        fields: [
+          { key: 'enabled', type: 'boolean', default: false },
+          { key: 'from', type: 'time', default: '23:00' },
+        ],
+      },
+      { key: 'mode', type: 'enum', default: 'auto' },
+    ],
+    { mode: 'effect' },
+  );
+  assert.deepEqual(cfg.strips, []);
+  assert.deepEqual(cfg.quiet, { enabled: false, from: '23:00' });
+  assert.equal(cfg.mode, 'effect');
 });

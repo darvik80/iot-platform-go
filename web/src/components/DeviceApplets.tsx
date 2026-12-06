@@ -1,15 +1,20 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useAuth } from '../auth/AuthContext';
 import { useT } from '../i18n/I18nContext';
+import type { PluginFormField } from '../types';
 import { formatBytes } from '../utils/format';
+import { PluginForm } from './PluginForm';
 import { errorMsg, useToast } from './Toast';
 import { AppletConsole } from './applets/AppletConsole';
 import { AppletInstallModal } from './applets/AppletInstallModal';
 import { appletRpc, parseAutostart } from './applets/protocol';
 import {
+  appletPropertiesToFormFields,
   configFits,
   configSetRequest,
   detectAppletProtocol,
   EMBED_CONFIG_MAX_BYTES,
+  initialAppletConfig,
   normalizeAppletState,
   normalizeReportedApps,
   STM32_CONFIG_MAX_BYTES,
@@ -31,16 +36,6 @@ type AppletListItem = {
   version?: string;
 };
 
-type AppletProperty = {
-  key: string;
-  type: 'boolean' | 'number' | 'string' | 'enum';
-  label: string;
-  default?: unknown;
-  values?: string[];
-  min?: number;
-  max?: number;
-};
-
 type AppletManifest = {
   name: string;
   title?: string;
@@ -51,7 +46,7 @@ type AppletManifest = {
   description?: string;
   exports?: string[];
   deps?: string[];
-  properties?: AppletProperty[];
+  properties?: unknown[];
 };
 
 type AppletInfo = {
@@ -434,6 +429,7 @@ function AppletDetails({
 }) {
   const t = useT();
   const toast = useToast();
+  const platformTz = useAuth().settings?.timezone || 'UTC';
   const [info, setInfo] = useState<AppletInfo | null>(null);
   const [values, setValues] = useState<Record<string, unknown>>({});
   const [autostart, setAutostart] = useState<boolean | undefined>(undefined);
@@ -451,12 +447,8 @@ function AppletDetails({
         if (!data) throw new Error('empty applet info');
         if (cancelled) return;
         setInfo(data);
-        // Spec: show config ?? default for every declared property.
-        const initial: Record<string, unknown> = {};
-        for (const p of data.manifest?.properties ?? []) {
-          initial[p.key] = data.config?.[p.key] ?? p.default;
-        }
-        setValues(initial);
+        // Spec: config ?? default (including nested object field defaults).
+        setValues(initialAppletConfig(data.manifest?.properties, data.config));
 
         // Prefer applet-config when the firmware has it (autostart + STM32 config slot).
         // Embed may reject the method; then config is saved via applet/config-set only.
@@ -479,10 +471,13 @@ function AppletDetails({
   }, [deviceId, name, protocol]);
 
   const kind = info?.manifest?.kind ?? info?.kind;
-  const properties = info?.manifest?.properties ?? [];
+  const formFields = useMemo(
+    () => appletPropertiesToFormFields(info?.manifest?.properties) as PluginFormField[],
+    [info?.manifest?.properties],
+  );
   const removable = state !== 'running';
   const removeAction = kind === 'builtin' ? 'destroy' : 'remove';
-  const hasEditable = properties.length > 0 || autostart !== undefined;
+  const hasEditable = formFields.length > 0 || autostart !== undefined;
   // Older STM32 without a config object on get: show values, but do not allow edits.
   // Embed saves via applet/config-set and does not depend on applet-config.
   const configLocked = protocol === 'stm32' && configSupported !== true;
@@ -491,10 +486,11 @@ function AppletDetails({
   const save = async () => {
     setBusy(true);
     try {
+      // Keep empty strings (timezone "" = platform/local); drop only nullish.
       const config: Record<string, unknown> = {};
-      for (const p of properties) {
-        const v = values[p.key];
-        if (v !== undefined && v !== null && v !== '') config[p.key] = v;
+      for (const f of formFields) {
+        const v = values[f.key];
+        if (v !== undefined && v !== null) config[f.key] = v;
       }
       if (!configFits(config, configMax)) {
         toast.error(t('applets.configTooLarge', { max: configMax }));
@@ -601,19 +597,19 @@ function AppletDetails({
                 </div>
 
                 <h3 className="h6 text-uppercase muted">{t('applets.properties')}</h3>
-                {!properties.length && <p className="small muted mb-0">{t('applets.noProperties')}</p>}
-                <div className="row g-3">
-                  {properties.map((p) => (
-                    <div key={p.key} className="col-md-6">
-                      <PropertyInput
-                        prop={p}
-                        value={values[p.key]}
-                        disabled={!canEdit || busy || configLocked}
-                        onChange={(v) => setValues((cur) => ({ ...cur, [p.key]: v }))}
-                      />
-                    </div>
-                  ))}
-                </div>
+                {!formFields.length && <p className="small muted mb-0">{t('applets.noProperties')}</p>}
+                {!!formFields.length && (
+                  <fieldset disabled={!canEdit || busy || configLocked} className="border-0 p-0 m-0">
+                    <PluginForm
+                      fields={formFields}
+                      value={values}
+                      onChange={setValues}
+                      root={values}
+                      platformTz={platformTz}
+                      idPrefix={`applet-${name}`}
+                    />
+                  </fieldset>
+                )}
               </>
             )}
           </div>
@@ -636,72 +632,6 @@ function AppletDetails({
           </div>
         </div>
       </div>
-    </div>
-  );
-}
-
-function PropertyInput({
-  prop,
-  value,
-  disabled,
-  onChange,
-}: {
-  prop: AppletProperty;
-  value: unknown;
-  disabled: boolean;
-  onChange: (value: unknown) => void;
-}) {
-  const id = `applet-prop-${prop.key}`;
-
-  if (prop.type === 'boolean') {
-    return (
-      <div className="form-check form-switch">
-        <input
-          id={id}
-          className="form-check-input"
-          type="checkbox"
-          role="switch"
-          checked={value === true}
-          disabled={disabled}
-          onChange={(e) => onChange(e.target.checked)}
-        />
-        <label className="form-check-label small" htmlFor={id}>{prop.label}</label>
-      </div>
-    );
-  }
-
-  let control;
-  if (prop.type === 'enum') {
-    control = (
-      <select id={id} className="form-select form-select-sm" value={String(value ?? '')} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
-        {(prop.values ?? []).map((v) => (
-          <option key={v} value={v}>{v}</option>
-        ))}
-      </select>
-    );
-  } else if (prop.type === 'number') {
-    control = (
-      <input
-        id={id}
-        type="number"
-        className="form-control form-control-sm"
-        min={prop.min}
-        max={prop.max}
-        value={value === undefined || value === null ? '' : String(value)}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.value === '' ? undefined : Number(e.target.value))}
-      />
-    );
-  } else {
-    control = (
-      <input id={id} type="text" className="form-control form-control-sm" value={String(value ?? '')} disabled={disabled} onChange={(e) => onChange(e.target.value)} />
-    );
-  }
-
-  return (
-    <div>
-      <label className="form-label small muted mb-1" htmlFor={id}>{prop.label}</label>
-      {control}
     </div>
   );
 }

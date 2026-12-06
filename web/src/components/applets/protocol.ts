@@ -9,16 +9,18 @@ export {
   APPLET_CHUNK_SIZE,
   APPLET_MAX_FILE_SIZE,
   SAFE_CONSOLE_COMMANDS,
+  appletPropertiesToFormFields,
   bytesToBase64,
   crc32,
   crc32Hex,
   inferAppletName,
+  initialAppletConfig,
   isValidAppletName,
   normalizeAppletState,
   parseAutostart,
   splitInstallChunks,
 } from './codec';
-export type { InstallChunk } from './codec';
+export type { AppletFormField, InstallChunk } from './codec';
 
 export type RPCCall = {
   status?: string;

@@ -182,3 +182,115 @@ export function parseAutostart(data: unknown, name: string): boolean | undefined
   }
   return undefined;
 }
+
+/** Wire types from embed `manifest.properties` (spec §5.7) → PluginFormField types. */
+export type AppletFormField = {
+  key: string;
+  type: 'number' | 'string' | 'select' | 'checkbox' | 'time' | 'timezone' | 'object' | 'array';
+  label?: string;
+  min?: number;
+  max?: number;
+  options?: { value: string; label: string }[];
+  fields?: AppletFormField[];
+  add?: unknown;
+  add_label?: string;
+  remove_label?: string;
+  placeholder?: string;
+  wide?: boolean;
+};
+
+function mapAppletPropertyType(raw: string): AppletFormField['type'] | null {
+  switch (raw) {
+    case 'boolean':
+      return 'checkbox';
+    case 'enum':
+      return 'select';
+    case 'number':
+    case 'string':
+    case 'time':
+    case 'timezone':
+    case 'object':
+    case 'array':
+      return raw;
+    default:
+      return null;
+  }
+}
+
+/**
+ * Map embed/STM32 `manifest.properties[]` onto the shared PluginForm schema.
+ * Unknown `type` values are dropped (never String(object)).
+ */
+export function appletPropertiesToFormFields(props: unknown): AppletFormField[] {
+  if (!Array.isArray(props)) return [];
+  const out: AppletFormField[] = [];
+  for (const raw of props) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    const p = raw as Record<string, unknown>;
+    const key = typeof p.key === 'string' ? p.key : '';
+    if (!key) continue;
+    const type = mapAppletPropertyType(typeof p.type === 'string' ? p.type : '');
+    if (!type) continue;
+
+    const field: AppletFormField = {
+      key,
+      type,
+      label: typeof p.label === 'string' ? p.label : key,
+    };
+    if (typeof p.min === 'number') field.min = p.min;
+    if (typeof p.max === 'number') field.max = p.max;
+    if (typeof p.placeholder === 'string') field.placeholder = p.placeholder;
+    if (typeof p.add_label === 'string') field.add_label = p.add_label;
+    if (typeof p.remove_label === 'string') field.remove_label = p.remove_label;
+    if (p.add !== undefined) field.add = p.add;
+    if (type === 'object' || type === 'array') field.wide = true;
+
+    if (type === 'select' && Array.isArray(p.values)) {
+      field.options = p.values
+        .filter((v): v is string => typeof v === 'string')
+        .map((v) => ({ value: v, label: v }));
+    }
+    if ((type === 'object' || type === 'array') && Array.isArray(p.fields)) {
+      field.fields = appletPropertiesToFormFields(p.fields);
+    }
+    out.push(field);
+  }
+  return out;
+}
+
+/** Seed missing config keys from property defaults / nested field defaults. */
+export function initialAppletConfig(
+  properties: unknown,
+  config: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  const initial: Record<string, unknown> = {};
+  if (!Array.isArray(properties)) return initial;
+  for (const raw of properties) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    const p = raw as Record<string, unknown>;
+    const key = typeof p.key === 'string' ? p.key : '';
+    if (!key) continue;
+    if (config && key in config) {
+      initial[key] = config[key];
+      continue;
+    }
+    if (p.default !== undefined) {
+      initial[key] = p.default;
+      continue;
+    }
+    if (p.type === 'array') {
+      initial[key] = [];
+      continue;
+    }
+    if (p.type === 'object' && Array.isArray(p.fields)) {
+      const nested: Record<string, unknown> = {};
+      for (const f of p.fields) {
+        if (!f || typeof f !== 'object' || Array.isArray(f)) continue;
+        const fp = f as Record<string, unknown>;
+        if (typeof fp.key === 'string' && fp.default !== undefined) nested[fp.key] = fp.default;
+      }
+      initial[key] = nested;
+    }
+  }
+  return initial;
+}
