@@ -228,7 +228,7 @@ Not available over CoAP: attribute request (`a/req`, reported cannot be read bac
 
 ## 7. Applets (RPC and UART)
 
-Applets are driven by ordinary RPC (`r/req` → `r/res`, `code: 0`, 30 s timeout) and by the `cmd` console in the dashboard for every device family. The dashboard does not upload script sources (`source-*`); UART/RPC on the device is enough for scripts.
+Applets are driven by ordinary RPC (`r/req` → `r/res`, `code: 0`, 30 s timeout) and by the `cmd` console in the dashboard for every device family. For embed `lua`, Details shows a source editor when `manifest.ui` has panel `editor` (or `lang=lua`) and uses `source-*` (put ≤ 16 KiB, get ≤ 12 KiB).
 
 | Reported key | Meaning |
 |---|---|
@@ -248,6 +248,10 @@ Applets are driven by ordinary RPC (`r/req` → `r/res`, `code: 0`, 30 s timeout
 | `applet` / `install-begin` | `name`, `file` (`app`\|`json`), `size`, `crc32` | Start install, file ≤ 65536 bytes |
 | `applet` / `install-chunk` | `seq`, `crc32`, `data` | base64, ≤ 192 bytes before encoding (STM32) |
 | `applet` / `install-end`, `install-abort` | — | Finish / abort install |
+| `applet` / `source-get` | `name` | Lua source; reply `data.text` (≤ 12 KiB) |
+| `applet` / `source-begin` | `name`, `size`, `crc32` | Start script upload (≤ 16 KiB) |
+| `applet` / `source-chunk` | `seq`, `crc32`, `data` | base64, ≤ 192 bytes before encoding |
+| `applet` / `source-end`, `source-abort` | — | Finish / abort script upload |
 | `applet-config` / `get` | `name` | STM32; the UI allows saving only when the reply has a `config` object |
 | `applet-config` / `set` | `name`, `config`, `autostart?` | STM32, JSON ≤ 127 bytes |
 | `cmd` | `line` | Console; reply `data.text`. The UI sends only `PING`, `APPS`, `LS flash`, `LS flash apps`, `LS sd`, `BOOT` |

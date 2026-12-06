@@ -16,6 +16,8 @@ import {
   configFits,
   appletPropertiesToFormFields,
   initialAppletConfig,
+  findSourceEditorPanel,
+  SOURCE_MAX_PUT_BYTES,
   EMBED_CONFIG_MAX_BYTES,
   STM32_CONFIG_MAX_BYTES,
   stm32ConfigSupported,
@@ -200,4 +202,31 @@ test('initialAppletConfig seeds nested defaults without String(object)', () => {
   assert.deepEqual(cfg.strips, []);
   assert.deepEqual(cfg.quiet, { enabled: false, from: '23:00' });
   assert.equal(cfg.mode, 'effect');
+});
+
+test('findSourceEditorPanel detects ui.editor and lang=lua', () => {
+  assert.equal(findSourceEditorPanel(undefined), null);
+  assert.equal(findSourceEditorPanel({ title: 'led' }), null);
+  assert.deepEqual(findSourceEditorPanel({ lang: 'lua' }), { title: 'main.lua', lang: 'lua' });
+  const panel = findSourceEditorPanel({
+    lang: 'lua',
+    ui: {
+      layout: 'stack',
+      panels: [
+        { id: 'form', type: 'form', title: 'Config' },
+        {
+          id: 'src',
+          type: 'editor',
+          title: 'main.lua',
+          bind: { lang: 'lua', get: 'source-get', put: 'source-set' },
+        },
+      ],
+    },
+  });
+  assert.deepEqual(panel, { id: 'src', title: 'main.lua', lang: 'lua' });
+  assert.ok(SOURCE_MAX_PUT_BYTES === 16384);
+});
+
+test('splitInstallChunks covers empty source payload', () => {
+  assert.deepEqual(splitInstallChunks(new Uint8Array(0)), []);
 });

@@ -7,6 +7,7 @@ import { PluginForm } from './PluginForm';
 import { errorMsg, useToast } from './Toast';
 import { AppletConsole } from './applets/AppletConsole';
 import { AppletInstallModal } from './applets/AppletInstallModal';
+import { AppletSourceEditor } from './applets/AppletSourceEditor';
 import { appletRpc, parseAutostart } from './applets/protocol';
 import {
   appletPropertiesToFormFields,
@@ -14,6 +15,7 @@ import {
   configSetRequest,
   detectAppletProtocol,
   EMBED_CONFIG_MAX_BYTES,
+  findSourceEditorPanel,
   initialAppletConfig,
   normalizeAppletState,
   normalizeReportedApps,
@@ -47,6 +49,7 @@ type AppletManifest = {
   exports?: string[];
   deps?: string[];
   properties?: unknown[];
+  ui?: unknown;
 };
 
 type AppletInfo = {
@@ -475,6 +478,7 @@ function AppletDetails({
     () => appletPropertiesToFormFields(info?.manifest?.properties) as PluginFormField[],
     [info?.manifest?.properties],
   );
+  const editorPanel = useMemo(() => findSourceEditorPanel(info?.manifest), [info?.manifest]);
   const removable = state !== 'running';
   const removeAction = kind === 'builtin' ? 'destroy' : 'remove';
   const hasEditable = formFields.length > 0 || autostart !== undefined;
@@ -609,6 +613,15 @@ function AppletDetails({
                       idPrefix={`applet-${name}`}
                     />
                   </fieldset>
+                )}
+
+                {editorPanel && (
+                  <AppletSourceEditor
+                    deviceId={deviceId}
+                    appletName={name}
+                    panel={editorPanel}
+                    canEdit={canEdit && !busy}
+                  />
                 )}
               </>
             )}

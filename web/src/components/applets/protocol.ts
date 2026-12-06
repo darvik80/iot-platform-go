@@ -1,6 +1,7 @@
 import { api } from '../../api/client';
 import {
   APPLET_MAX_FILE_SIZE,
+  SOURCE_MAX_PUT_BYTES,
   crc32Hex,
   splitInstallChunks,
 } from './codec';
@@ -9,18 +10,23 @@ export {
   APPLET_CHUNK_SIZE,
   APPLET_MAX_FILE_SIZE,
   SAFE_CONSOLE_COMMANDS,
+  SOURCE_MAX_GET_BYTES,
+  SOURCE_MAX_PUT_BYTES,
   appletPropertiesToFormFields,
   bytesToBase64,
   crc32,
   crc32Hex,
+  findSourceEditorPanel,
   inferAppletName,
   initialAppletConfig,
   isValidAppletName,
   normalizeAppletState,
   parseAutostart,
   splitInstallChunks,
+  textToUtf8Bytes,
+  utf8BytesToText,
 } from './codec';
-export type { AppletFormField, InstallChunk } from './codec';
+export type { AppletFormField, InstallChunk, SourceEditorPanel } from './codec';
 
 export type RPCCall = {
   status?: string;
@@ -117,6 +123,77 @@ export async function installAppletFile(opts: InstallFileOptions): Promise<void>
       await appletRpc(deviceId, 'applet', { action: 'install-abort' });
     } catch {
       /* ignore abort errors */
+    }
+    throw err;
+  }
+}
+
+export type SourceGetResult = {
+  text: string;
+  size: number;
+  crc32?: string;
+};
+
+export async function fetchAppletSource(deviceId: number, name: string): Promise<SourceGetResult> {
+  const res = await appletRpc<{ text?: string; size?: number; crc32?: string } | null>(deviceId, 'applet', {
+    action: 'source-get',
+    name,
+  });
+  const text = typeof res.data?.text === 'string' ? res.data.text : '';
+  const size = typeof res.data?.size === 'number' ? res.data.size : new TextEncoder().encode(text).length;
+  return {
+    text,
+    size,
+    crc32: typeof res.data?.crc32 === 'string' ? res.data.crc32 : undefined,
+  };
+}
+
+export type PutSourceOptions = {
+  deviceId: number;
+  name: string;
+  text: string;
+  isCancelled?: () => boolean;
+  onProgress?: (sent: number, total: number) => void;
+};
+
+/** Upload script via source-begin/chunk/end (embed §5.10). Empty text is allowed (clears file). */
+export async function putAppletSource(opts: PutSourceOptions): Promise<void> {
+  const { deviceId, name, text, isCancelled, onProgress } = opts;
+  const bytes = new TextEncoder().encode(text);
+  if (bytes.length > SOURCE_MAX_PUT_BYTES) {
+    throw new Error(`Script exceeds ${SOURCE_MAX_PUT_BYTES} bytes`);
+  }
+
+  const chunks = splitInstallChunks(bytes);
+  onProgress?.(0, Math.max(chunks.length, 1));
+
+  await appletRpc(deviceId, 'applet', {
+    action: 'source-begin',
+    name,
+    size: bytes.length,
+    crc32: crc32Hex(bytes),
+  });
+
+  try {
+    for (const chunk of chunks) {
+      if (isCancelled?.()) throw new Error('cancelled');
+      await appletRpc(deviceId, 'applet', {
+        action: 'source-chunk',
+        seq: chunk.seq,
+        crc32: chunk.crc32,
+        data: chunk.data,
+      });
+      onProgress?.(chunk.seq + 1, chunks.length);
+    }
+    // Empty script: begin with size 0, then end (no chunks).
+    if (!chunks.length) onProgress?.(1, 1);
+    if (isCancelled?.()) throw new Error('cancelled');
+    await appletRpc(deviceId, 'applet', { action: 'source-end' });
+  } catch (err) {
+    try {
+      await appletRpc(deviceId, 'applet', { action: 'source-abort' });
+    } catch {
+      /* ignore */
     }
     throw err;
   }

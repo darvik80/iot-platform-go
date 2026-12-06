@@ -228,7 +228,7 @@ ACL для `short`:
 
 ## 7. Апплеты (RPC и UART)
 
-Апплеты управляются обычными RPC (`r/req` → `r/res`, `code: 0`, таймаут 30 с) и консолью `cmd` в дашборде для любого семейства устройств. Дашборд не загружает исходники скриптов (`source-*`); для скриптов достаточно UART/RPC на устройстве.
+Апплеты управляются обычными RPC (`r/req` → `r/res`, `code: 0`, таймаут 30 с) и консолью `cmd` в дашборде для любого семейства устройств. Для embed `lua` в Details показывается редактор исходника, если в `manifest.ui` есть panel `editor` (или `lang=lua`), через `source-*` (put ≤ 16 КиБ, get ≤ 12 КиБ).
 
 | Reported-ключ | Значение |
 |---|---|
@@ -248,6 +248,10 @@ ACL для `short`:
 | `applet` / `install-begin` | `name`, `file` (`app`|`json`), `size`, `crc32` | Начало установки, файл ≤ 65536 байт |
 | `applet` / `install-chunk` | `seq`, `crc32`, `data` | base64, ≤ 192 байт до кодирования (STM32) |
 | `applet` / `install-end`, `install-abort` | — | Завершение / отмена установки |
+| `applet` / `source-get` | `name` | Исходник Lua; ответ `data.text` (≤ 12 КиБ) |
+| `applet` / `source-begin` | `name`, `size`, `crc32` | Начало загрузки скрипта (≤ 16 КиБ) |
+| `applet` / `source-chunk` | `seq`, `crc32`, `data` | base64, ≤ 192 байт до кодирования |
+| `applet` / `source-end`, `source-abort` | — | Завершение / отмена загрузки скрипта |
 | `applet-config` / `get` | `name` | STM32; сохранение в UI доступно, только если в ответе есть объект `config` |
 | `applet-config` / `set` | `name`, `config`, `autostart?` | STM32, JSON ≤ 127 байт |
 | `cmd` | `line` | Консоль; ответ `data.text`. UI шлёт только `PING`, `APPS`, `LS flash`, `LS flash apps`, `LS sd`, `BOOT` |

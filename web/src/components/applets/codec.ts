@@ -3,6 +3,10 @@
 
 export const APPLET_CHUNK_SIZE = 192;
 export const APPLET_MAX_FILE_SIZE = 65536;
+/** embed lua source put limit (spec §5.10). */
+export const SOURCE_MAX_PUT_BYTES = 16384;
+/** embed lua source-get one-shot limit (spec §5.10). */
+export const SOURCE_MAX_GET_BYTES = 12288;
 
 export const SAFE_CONSOLE_COMMANDS = [
   'PING',
@@ -293,4 +297,56 @@ export function initialAppletConfig(
     }
   }
   return initial;
+}
+
+export type SourceEditorPanel = {
+  id?: string;
+  title?: string;
+  lang: string;
+};
+
+function walkUiPanels(node: unknown, out: Record<string, unknown>[]): void {
+  if (!node || typeof node !== 'object') return;
+  const o = node as Record<string, unknown>;
+  if (Array.isArray(o.panels)) {
+    for (const p of o.panels) {
+      if (p && typeof p === 'object' && !Array.isArray(p)) {
+        out.push(p as Record<string, unknown>);
+        walkUiPanels(p, out);
+      }
+    }
+  }
+}
+
+/** Spec §5.10: show editor when ui has panel type=editor, or manifest.lang=lua. */
+export function findSourceEditorPanel(manifest: unknown): SourceEditorPanel | null {
+  if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) return null;
+  const m = manifest as Record<string, unknown>;
+  const panels: Record<string, unknown>[] = [];
+  walkUiPanels(m.ui, panels);
+  for (const p of panels) {
+    if (p.type !== 'editor') continue;
+    const bind = p.bind && typeof p.bind === 'object' && !Array.isArray(p.bind)
+      ? (p.bind as Record<string, unknown>)
+      : {};
+    const lang =
+      (typeof bind.lang === 'string' && bind.lang) ||
+      (typeof m.lang === 'string' && m.lang) ||
+      'lua';
+    return {
+      id: typeof p.id === 'string' ? p.id : undefined,
+      title: typeof p.title === 'string' ? p.title : undefined,
+      lang,
+    };
+  }
+  if (m.lang === 'lua') return { title: 'main.lua', lang: 'lua' };
+  return null;
+}
+
+export function textToUtf8Bytes(text: string): Uint8Array {
+  return new TextEncoder().encode(text);
+}
+
+export function utf8BytesToText(bytes: Uint8Array): string {
+  return new TextDecoder().decode(bytes);
 }
