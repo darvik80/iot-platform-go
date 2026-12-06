@@ -47,7 +47,8 @@ type AppletManifest = {
   abi?: number;
   description?: string;
   exports?: string[];
-  deps?: string[];
+  dependsOn?: string;
+  softDepends?: string[];
   properties?: unknown[];
   ui?: unknown;
 };
@@ -58,9 +59,29 @@ type AppletInfo = {
   state: string;
   ram: number;
   refs: number;
+  dependsOn?: string;
+  softDepends?: string[];
   manifest?: AppletManifest;
   config?: Record<string, unknown>;
 };
+
+function resolveDependsOn(info: AppletInfo): string | undefined {
+  for (const raw of [info.dependsOn, info.manifest?.dependsOn]) {
+    const v = typeof raw === 'string' ? raw.trim() : '';
+    if (v) return v;
+  }
+  return undefined;
+}
+
+function resolveSoftDepends(info: AppletInfo): string[] {
+  const pick = (raw: unknown): string[] =>
+    Array.isArray(raw)
+      ? raw.filter((d): d is string => typeof d === 'string' && !!d.trim()).map((d) => d.trim())
+      : [];
+  const top = pick(info.softDepends);
+  if (top.length) return top;
+  return pick(info.manifest?.softDepends);
+}
 
 function stateBadgeClass(state: string): string {
   switch (state) {
@@ -474,6 +495,8 @@ function AppletDetails({
   }, [deviceId, name, protocol]);
 
   const kind = info?.manifest?.kind ?? info?.kind;
+  const dependsOn = info ? resolveDependsOn(info) : undefined;
+  const softDepends = info ? resolveSoftDepends(info) : [];
   const formFields = useMemo(
     () => appletPropertiesToFormFields(info?.manifest?.properties) as PluginFormField[],
     [info?.manifest?.properties],
@@ -482,6 +505,11 @@ function AppletDetails({
   const removable = state !== 'running';
   const removeAction = kind === 'builtin' ? 'destroy' : 'remove';
   const hasEditable = formFields.length > 0 || autostart !== undefined;
+  const depChip = (name: string, cls: string) => (
+    <button key={name} type="button" className={`badge border-0 mono ${cls}`} onClick={() => onOpenApplet(name)}>
+      {name}
+    </button>
+  );
   // Older STM32 without a config object on get: show values, but do not allow edits.
   // Embed saves via applet/config-set and does not depend on applet-config.
   const configLocked = protocol === 'stm32' && configSupported !== true;
@@ -560,15 +588,22 @@ function AppletDetails({
                     </div>
                   </div>
                   <div className="col-md-4">
-                    <div className="muted mb-1">{t('applets.deps')}</div>
+                    <div className="muted mb-1">{t('applets.dependsOn')}</div>
                     <div className="d-flex flex-wrap gap-1">
-                      {(info.manifest?.deps ?? []).map((d) => (
-                        <button key={d} type="button" className="badge text-bg-info border-0 mono" onClick={() => onOpenApplet(d)}>
-                          {d}
-                        </button>
-                      ))}
-                      {!(info.manifest?.deps ?? []).length && <span className="muted">—</span>}
+                      {dependsOn ? depChip(dependsOn, 'text-bg-warning text-dark') : <span className="muted">—</span>}
                     </div>
+                  </div>
+                  <div className="col-md-4">
+                    <div className="muted mb-1">{t('applets.softDepends')}</div>
+                    <div className="d-flex flex-wrap gap-1">
+                      {softDepends.length
+                        ? softDepends.map((d) => depChip(d, 'text-bg-info'))
+                        : <span className="muted">—</span>}
+                    </div>
+                  </div>
+                  <div className="col-md-4">
+                    <div className="muted mb-1">{t('applets.colRefs')}</div>
+                    <span className="mono">{info.refs ?? 0}</span>
                   </div>
                   {info.manifest?.lang && (
                     <div className="col-md-4">
