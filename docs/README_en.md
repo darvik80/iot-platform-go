@@ -32,4 +32,10 @@
 |------|---------|
 | [architecture.svg](images/architecture.svg) | Current platform architecture (ingress, MQTT transport, core services, storage, integrations) |
 | [device-onboarding.svg](images/device-onboarding.svg) | Product → device → firmware → online |
-| `dashboard-*.png` | Screenshots of the web UI (overview, devices, device detail, MQTT) |
+| `dashboard-overview.png` | Overview |
+| `dashboard-devices.png` | Devices list |
+| `dashboard-device-detail.png` | Device detail (online session, attributes) |
+| `dashboard-applets.png` | Applets list (Install / Console / actions) |
+| `dashboard-applets-console.png` | Applets Console (`cmd` RPC) |
+| `dashboard-mqtt.png` | Transport → MQTT |
+| `dashboard-coap.png` | Transport → CoAP |

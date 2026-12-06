@@ -31,4 +31,10 @@
 |------|------------|
 | [architecture.svg](images/architecture.svg) | Текущая архитектура (входы, MQTT-транспорт, ядро, хранилище, интеграции) |
 | [device-onboarding.svg](images/device-onboarding.svg) | Продукт → устройство → прошивка → онлайн |
-| `dashboard-*.png` | Скриншоты веб-интерфейса (обзор, устройства, карточка устройства, MQTT) |
+| `dashboard-overview.png` | Обзор |
+| `dashboard-devices.png` | Список устройств |
+| `dashboard-device-detail.png` | Карточка устройства (сессия, атрибуты) |
+| `dashboard-applets.png` | Апплеты (Install / Console / действия) |
+| `dashboard-applets-console.png` | Консоль апплетов (RPC `cmd`) |
+| `dashboard-mqtt.png` | Транспорт → MQTT |
+| `dashboard-coap.png` | Транспорт → CoAP |

@@ -53,6 +53,7 @@ Cogitor IoT Platform is a **single-process IoT backend** that runs on your NAS, 
 - **Telemetry ingestion** — store and query device metrics with automatic retention cleanup
 - **Desired attributes** — push configuration to devices via MQTT downlink
 - **RPC console** — call device methods (reboot, custom) with auto-populated forms from live device catalog
+- **Device applets** — unified List / Console / Install tab for ESP32 and STM32; nested config forms; Lua source editor via `source-*` when the device advertises `editor` / `lang=lua`
 - **OTA updates** — upload `.bin` firmware, host download URLs, auto-push on reconnect (Auto-OTA)
 - **Embedded MQTT broker** — no external broker needed; TCP, WebSocket and TLS (optional mTLS) listeners
 - **Real-time dashboard** — WebSocket live updates for device status, telemetry, MQTT sessions
@@ -154,7 +155,7 @@ The dashboard is a React SPA embedded into the Go binary. It provides a dark-the
 | **Monitoring** | Account dashboards, chart wizard, threshold/no-data/offline alerts, Telegram/email channels and delivery history |
 | **Transport** | Live MQTT and CoAP sessions, connected clients (device / Node-RED / service), real-time broker and CoAP event trails |
 | **Events & logs** | Device events and `v1/me/l` logs filtered by severity, device, and time range |
-| **Device Detail** | Connection info, telemetry metrics, desired attributes, OTA panel, plugins, RPC console, events |
+| **Device Detail** | Connection info, telemetry, attributes, OTA, plugins, RPC, **Applets** (list/console/install, nested properties, Lua editor), events |
 | **Account** | (Admin) Account summary, members, invitations, roles, and catalog plugin policies |
 | **Audit Log** | (Admin) Who changed what in the account |
 | **Settings** | Platform info, API tokens, external plugins (incl. Node-RED), integrations |
@@ -163,6 +164,8 @@ The dashboard is a React SPA embedded into the Go binary. It provides a dark-the
 ![Devices](docs/images/dashboard-devices.png)
 
 ![Device Detail](docs/images/dashboard-device-detail.png)
+
+![Device Applets](docs/images/dashboard-applets.png)
 
 ### Real-Time Updates
 
