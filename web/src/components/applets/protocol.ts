@@ -14,6 +14,7 @@ export {
   crc32Hex,
   inferAppletName,
   isValidAppletName,
+  normalizeAppletState,
   parseAutostart,
   splitInstallChunks,
 } from './codec';

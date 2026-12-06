@@ -10,6 +10,7 @@ import {
   configSetRequest,
   detectAppletProtocol,
   EMBED_CONFIG_MAX_BYTES,
+  normalizeAppletState,
   normalizeReportedApps,
   STM32_CONFIG_MAX_BYTES,
   stm32ConfigSupported,
@@ -137,7 +138,14 @@ export function DeviceApplets({
 
   // Read-only mode (offline or viewer role): show the last state the device reported.
   const rows: Row[] = actionsEnabled
-    ? (applets ?? []).map((a) => ({ name: a.name, state: a.state, ram: a.ram, refs: a.refs, kind: a.kind, version: a.version }))
+    ? (applets ?? []).map((a) => ({
+        name: a.name,
+        state: normalizeAppletState(a.state),
+        ram: a.ram,
+        refs: a.refs,
+        kind: a.kind,
+        version: a.version,
+      }))
     : reportedRows.map((r) => ({ name: r.name, state: r.state, ram: r.ram ?? null, refs: null, kind: r.kind, version: r.version }));
 
   const running = rows.filter((r) => r.state === 'running');

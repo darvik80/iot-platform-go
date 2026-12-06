@@ -6,6 +6,7 @@ import {
   crc32Hex,
   inferAppletName,
   isValidAppletName,
+  normalizeAppletState,
   parseAutostart,
   splitInstallChunks,
   detectAppletProtocol,
@@ -79,12 +80,20 @@ test('detectAppletProtocol: embed when transport block is present, stm32 otherwi
   assert.equal(detectAppletProtocol(undefined), 'stm32');
 });
 
+test('normalizeAppletState maps legacy embed aliases', () => {
+  assert.equal(normalizeAppletState('enabled'), 'running');
+  assert.equal(normalizeAppletState('disabled'), 'stopped');
+  assert.equal(normalizeAppletState('running'), 'running');
+  assert.equal(normalizeAppletState('failed'), 'failed');
+});
+
 test('normalizeReportedApps reads both string and object shapes', () => {
   const embed = normalizeReportedApps({
-    coap: { kind: 'builtin', state: 'running', ram: 10468, version: '1.0.0' },
-    thermo: { kind: 'script', state: 'stopped', ram: 0, version: '0.3.1' },
+    coap: { kind: 'builtin', state: 'enabled', ram: 10468, version: '1.0.0' },
+    thermo: { kind: 'script', state: 'disabled', ram: 0, version: '0.3.1' },
   });
   assert.deepEqual(embed[0], { name: 'coap', state: 'running', kind: 'builtin', version: '1.0.0', ram: 10468 });
+  assert.equal(embed[1].state, 'stopped');
   assert.equal(embed[1].kind, 'script');
   const stm32 = normalizeReportedApps({ http: 'running', site: 'stopped' });
   assert.deepEqual(stm32.map((r) => [r.name, r.state]), [['http', 'running'], ['site', 'stopped']]);

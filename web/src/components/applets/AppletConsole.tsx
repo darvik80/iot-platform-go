@@ -54,8 +54,9 @@ export function AppletConsole({
     setHistIdx(-1);
     setLine('');
     try {
-      const res = await appletRpc<{ text?: string } | null>(deviceId, 'cmd', { line: cmd });
-      const text = res.data?.text ?? res.message ?? 'ok';
+      const res = await appletRpc<{ text?: string; reply?: string } | null>(deviceId, 'cmd', { line: cmd });
+      // embed historically used `reply`; STM32 / unified contract use `text`.
+      const text = res.data?.text ?? res.data?.reply ?? res.message ?? 'ok';
       setEntries((cur) => [
         ...cur,
         {

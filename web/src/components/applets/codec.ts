@@ -97,6 +97,13 @@ export type ReportedAppRow = {
   ram?: number;
 };
 
+/** Map legacy embed aliases onto the shared wire vocabulary. */
+export function normalizeAppletState(state: string): string {
+  if (state === 'enabled') return 'running';
+  if (state === 'disabled') return 'stopped';
+  return state;
+}
+
 export function normalizeReportedApps(raw: unknown): ReportedAppRow[] {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return [];
   return Object.entries(raw as Record<string, unknown>).map(([name, value]) => {
@@ -104,13 +111,13 @@ export function normalizeReportedApps(raw: unknown): ReportedAppRow[] {
       const o = value as Record<string, unknown>;
       return {
         name,
-        state: typeof o.state === 'string' ? o.state : 'unknown',
+        state: normalizeAppletState(typeof o.state === 'string' ? o.state : 'unknown'),
         kind: typeof o.kind === 'string' ? o.kind : undefined,
         version: typeof o.version === 'string' ? o.version : undefined,
         ram: typeof o.ram === 'number' ? o.ram : undefined,
       };
     }
-    return { name, state: String(value) };
+    return { name, state: normalizeAppletState(String(value)) };
   });
 }
 
