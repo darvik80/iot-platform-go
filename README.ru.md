@@ -6,6 +6,8 @@
 
 Один Go-бинарник. Встроенный MQTT-брокер. SQLite или PostgreSQL. React-дашборд. Мультиаккаунтность. Без облачных зависимостей.
 
+[Страница проекта](https://cogitor.dev/iot-platform) · [Демо](https://iot.cogitor.dev)
+
 ![Архитектура](docs/images/architecture.svg)
 
 ---
