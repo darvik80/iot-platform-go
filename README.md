@@ -6,6 +6,8 @@
 
 One Go binary. Embedded MQTT broker. SQLite or PostgreSQL. React dashboard. Multi-account. Zero cloud dependencies.
 
+[Project page](https://cogitor.dev/iot-platform) · [Live demo](https://iot.cogitor.dev)
+
 ![Architecture](docs/images/architecture.svg)
 
 ---
