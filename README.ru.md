@@ -664,4 +664,4 @@ make build-linux
 
 ## Лицензия
 
-Проприетарная — Cogitor.
+Apache License 2.0 — см. [LICENSE](LICENSE).

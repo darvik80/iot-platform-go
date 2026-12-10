@@ -769,4 +769,4 @@ See [CHANGELOG.md](CHANGELOG.md) for release history.
 
 ## License
 
-Proprietary — Cogitor.
+Apache License 2.0 — see [LICENSE](LICENSE).
