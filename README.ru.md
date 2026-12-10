@@ -664,4 +664,4 @@ make build-linux
 
 ## Лицензия
 
-[PolyForm Noncommercial License 1.0.0](LICENSE) — свободно для некоммерческого использования, модификации и распространения. Коммерческое использование требует коммерческой лицензии от Cogitor: [cogitor.dev/contact](https://cogitor.dev/contact).
+Распространяется под [Business Source License 1.1](LICENSE): свободно для некоммерческого использования, модификации и распространения; через четыре года после релиза версия переходит на Apache 2.0. Коммерческое использование требует коммерческой лицензии от Cogitor: [cogitor.dev/contact](https://cogitor.dev/contact).
