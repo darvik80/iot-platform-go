@@ -664,4 +664,4 @@ make build-linux
 
 ## Лицензия
 
-Apache License 2.0 — см. [LICENSE](LICENSE).
+[PolyForm Noncommercial License 1.0.0](LICENSE) — свободно для некоммерческого использования, модификации и распространения. Коммерческое использование требует коммерческой лицензии от Cogitor: [cogitor.dev/contact](https://cogitor.dev/contact).
