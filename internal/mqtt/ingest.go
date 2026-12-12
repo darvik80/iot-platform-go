@@ -1,6 +1,7 @@
 package mqtt
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -149,7 +150,9 @@ func (b *Broker) handleCommand(topic string, payload []byte, user string) {
 		if err := json.Unmarshal(payload, &req); err != nil {
 			return
 		}
-		_, _ = b.plat.InvokeRPC(d, req, false)
+		// Fire-and-forget: the device reply closes the rpc_calls row, so there is
+		// no caller to bind a context to.
+		_, _ = b.plat.InvokeRPC(context.Background(), d, req, false)
 	case protocol.CmdAttributesDesired:
 		var attrs map[string]any
 		if err := json.Unmarshal(payload, &attrs); err != nil {

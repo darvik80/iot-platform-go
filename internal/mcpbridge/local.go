@@ -176,7 +176,7 @@ func (l *Local) GetProduct(_ context.Context, id int64) (any, error) {
 	return p, nil
 }
 
-func (l *Local) InvokeRPC(_ context.Context, devicePK int64, method string, params map[string]any, timeoutMS int, wait bool) (any, error) {
+func (l *Local) InvokeRPC(ctx context.Context, devicePK int64, method string, params map[string]any, timeoutMS int, wait bool) (any, error) {
 	if err := l.requireWrite(); err != nil {
 		return nil, err
 	}
@@ -187,7 +187,7 @@ func (l *Local) InvokeRPC(_ context.Context, devicePK int64, method string, para
 	if params == nil {
 		params = map[string]any{}
 	}
-	return l.Plat.InvokeRPC(d, services.RPCRequest{
+	return l.Plat.InvokeRPC(ctx, d, services.RPCRequest{
 		Method:    method,
 		Params:    params,
 		TimeoutMS: timeoutMS,

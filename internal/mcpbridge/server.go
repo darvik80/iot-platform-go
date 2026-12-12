@@ -139,7 +139,7 @@ func NewServer(backend Backend) *mcp.Server {
 		DeviceID  string         `json:"device_id,omitempty"`
 		Method    string         `json:"method" jsonschema:"RPC method name, e.g. reboot"`
 		Params    map[string]any `json:"params,omitempty" jsonschema:"method parameters object"`
-		TimeoutMS int            `json:"timeout_ms,omitempty" jsonschema:"wait timeout in ms (default platform RPC timeout)"`
+		TimeoutMS int            `json:"timeout_ms,omitempty" jsonschema:"wait timeout in ms (default platform RPC timeout, clamped to RPC_MAX_TIMEOUT_MS)"`
 		NoWait    bool           `json:"no_wait,omitempty" jsonschema:"if true, enqueue only and return without waiting for device response"`
 	}
 	mcp.AddTool(s, &mcp.Tool{

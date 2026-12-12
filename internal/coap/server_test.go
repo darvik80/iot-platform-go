@@ -160,7 +160,7 @@ func TestCoAPPollingAndRPCRoundTrip(t *testing.T) {
 	rpcDone := make(chan models.RPCCall, 1)
 	rpcErr := make(chan error, 1)
 	go func() {
-		call, err := plat.InvokeRPC(dev, services.RPCRequest{Method: "ping", Params: map[string]any{"x": 1}, TimeoutMS: 3000}, true)
+		call, err := plat.InvokeRPC(ctx, dev, services.RPCRequest{Method: "ping", Params: map[string]any{"x": 1}, TimeoutMS: 3000}, true)
 		if err != nil {
 			rpcErr <- err
 			return

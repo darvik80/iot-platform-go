@@ -203,9 +203,9 @@ RPC:
 | `platform_mqtt_clients` | gauge | `kind` |
 | `platform_build_info` | gauge | `version`, `commit` |
 
-Стандартные коллекторы включены: `go_*` и `process_*` (client_golang), плюс статистика пула БД как `go_sql_*{db_name="platform"}`.
+Стандартные коллекторы включены: `go_*` и `process_*` (client_golang), плюс статистика пула БД как `go_sql_*{db_name="platform"}`. Когда запросы встают, `go_sql_in_use_connections` на потолке пула вместе с растущим `go_sql_wait_duration_seconds_total` — это и есть очередь за соединением.
 
-Если Prometheus скрейпит с того же хоста — `METRICS_ADDR=127.0.0.1:9102`; если по сети — оставьте `:9102` и закройте порт файрволом.
+Если Prometheus скрейпит с того же хоста — `METRICS_ADDR=127.0.0.1:9102`; если по сети — оставьте `:9102` и закройте порт файрволом. С `METRICS_PPROF=true` на этом же слушателе появляется `/debug/pprof/` — профили CPU, кучи и горутин для разбора зависания; держите выключенным, пока порт доступен извне.
 
 ---
 

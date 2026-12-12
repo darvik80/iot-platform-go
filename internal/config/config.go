@@ -23,10 +23,16 @@ type DatabaseConfig struct {
 
 type HTTPConfig struct {
 	Addr string
+	// Requests slower than this are logged at WARN instead of INFO, so a
+	// degraded database shows up in the log without scraping metrics.
+	SlowRequestMS int
 }
 
 type MetricsConfig struct {
 	Addr string
+	// PProf serves /debug/pprof/ on the scrape listener. Off by default: the
+	// metrics port is often reachable beyond loopback.
+	PProf bool
 }
 
 type MQTTConfig struct {
@@ -109,6 +115,10 @@ type PlatformConfig struct {
 	BrokerHostPublic       string
 	TelemetryRetentionDays int
 	RPCDefaultTimeout      time.Duration
+	// Ceiling for a caller-supplied RPC wait (RPC ?timeout_ms=, MCP
+	// invoke_rpc). Without it one client can park a goroutine and a pending
+	// rpc_calls row for hours.
+	RPCMaxTimeout          time.Duration
 	LabAllowUnknownDevices bool
 }
 
@@ -192,17 +202,21 @@ func Load() Config {
 
 	return Config{
 		Database: DatabaseConfig{
-			Driver:       driver,
-			DSN:          dsn,
-			MaxOpenConns: getenvInt("DB_MAX_OPEN_CONNS", 8, "DATABASE_MAX_OPEN_CONNS"),
+			Driver: driver,
+			DSN:    dsn,
+			// 0 lets the driver pick its pool: 4 for SQLite (reads run in
+			// parallel, writes are serialized), 8 for PostgreSQL.
+			MaxOpenConns: getenvInt("DB_MAX_OPEN_CONNS", 0, "DATABASE_MAX_OPEN_CONNS"),
 		},
 		HTTP: HTTPConfig{
-			Addr: getenv("HTTP_ADDR", ":8080", "SERVER_HTTP_ADDR"),
+			Addr:          getenv("HTTP_ADDR", ":8080", "SERVER_HTTP_ADDR"),
+			SlowRequestMS: getenvInt("HTTP_SLOW_REQUEST_MS", 2000, "SERVER_SLOW_REQUEST_MS"),
 		},
 		Metrics: MetricsConfig{
 			// Dedicated scrape listener; keep it off :9100 so it cannot clash
 			// with node_exporter on the same host.
-			Addr: getenv("METRICS_ADDR", ":9102"),
+			Addr:  getenv("METRICS_ADDR", ":9102"),
+			PProf: getenvBool("METRICS_PPROF", false, "PPROF_ENABLED"),
 		},
 		MQTT: MQTTConfig{
 			Addr:          getenv("MQTT_ADDR", ":1883"),
@@ -262,6 +276,7 @@ func Load() Config {
 			BrokerHostPublic:       NormalizeHost(firstNonEmpty(os.Getenv("PLATFORM_BROKER_HOST_PUBLIC"), os.Getenv("BROKER_HOST_PUBLIC"), os.Getenv("MQTT_BROKER_HOST_PUBLIC"), os.Getenv("MQTT_HOST_PUBLIC"), "localhost")),
 			TelemetryRetentionDays: getenvInt("TELEMETRY_RETENTION_DAYS", 30, "PLATFORM_TELEMETRY_RETENTION_DAYS"),
 			RPCDefaultTimeout:      time.Duration(getenvInt("RPC_DEFAULT_TIMEOUT_MS", 30000, "PLATFORM_RPC_DEFAULT_TIMEOUT_MS")) * time.Millisecond,
+			RPCMaxTimeout:          time.Duration(getenvInt("RPC_MAX_TIMEOUT_MS", 300000, "PLATFORM_RPC_MAX_TIMEOUT_MS")) * time.Millisecond,
 			LabAllowUnknownDevices: getenvBool("LAB_ALLOW_UNKNOWN_DEVICES", false, "PLATFORM_LAB_ALLOW_UNKNOWN_DEVICES"),
 		},
 		Timezone:  strings.TrimSpace(getenv("TIMEZONE", "UTC")),

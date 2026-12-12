@@ -16,11 +16,15 @@ import (
 // download token in /ota/fw/{token}.
 type accessLogFormatter struct {
 	log *slog.Logger
+	// slowMS escalates a request record to WARN once it crosses this latency,
+	// so a stalled database is visible in the log without a metrics scrape.
+	slowMS int64
 }
 
 func (f accessLogFormatter) NewLogEntry(r *http.Request) middleware.LogEntry {
 	return &accessLogEntry{
 		log:    f.log,
+		slowMS: f.slowMS,
 		method: r.Method,
 		path:   redactPath(r.URL.Path),
 		reqID:  middleware.GetReqID(r.Context()),
@@ -30,6 +34,7 @@ func (f accessLogFormatter) NewLogEntry(r *http.Request) middleware.LogEntry {
 
 type accessLogEntry struct {
 	log    *slog.Logger
+	slowMS int64
 	method string
 	path   string
 	reqID  string
@@ -37,7 +42,7 @@ type accessLogEntry struct {
 }
 
 func (e *accessLogEntry) Write(status, bytes int, _ http.Header, elapsed time.Duration, _ any) {
-	e.log.Info("request",
+	attrs := []any{
 		"method", e.method,
 		"path", e.path,
 		"status", status,
@@ -45,7 +50,12 @@ func (e *accessLogEntry) Write(status, bytes int, _ http.Header, elapsed time.Du
 		"ms", elapsed.Milliseconds(),
 		"ip", e.ip,
 		"req_id", e.reqID,
-	)
+	}
+	if e.slowMS > 0 && elapsed.Milliseconds() >= e.slowMS {
+		e.log.Warn("slow request", attrs...)
+		return
+	}
+	e.log.Info("request", attrs...)
 }
 
 func (e *accessLogEntry) Panic(v any, stack []byte) {

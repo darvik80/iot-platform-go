@@ -40,6 +40,15 @@ type Server struct {
 	limits *authLimits
 }
 
+// slowRequestMS is the latency at which an access log record becomes a warning.
+// A non-positive setting turns the escalation off.
+func (s *Server) slowRequestMS() int64 {
+	if s.Plat == nil {
+		return 0
+	}
+	return int64(s.Plat.Cfg.HTTP.SlowRequestMS)
+}
+
 func (s *Server) Router() http.Handler {
 	if s.limits == nil {
 		s.limits = newAuthLimits()
@@ -51,7 +60,7 @@ func (s *Server) Router() http.Handler {
 	}
 	// metrics.Middleware sits outside Recoverer so recovered panics are counted
 	// as 500 responses.
-	r.Use(middleware.RequestID, middleware.RealIP, middleware.RequestLogger(accessLogFormatter{log: accessLog}), metrics.Middleware, middleware.Recoverer)
+	r.Use(middleware.RequestID, middleware.RealIP, middleware.RequestLogger(accessLogFormatter{log: accessLog, slowMS: s.slowRequestMS()}), metrics.Middleware, middleware.Recoverer)
 	r.Use(requestIDLogContext)
 	r.Use(securityHeaders)
 	// Compress wraps ResponseWriter; keep WebSocket upgrades on the raw writer
@@ -906,7 +915,7 @@ func (s *Server) invokeRPC(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	wait := r.URL.Query().Get("wait") != "0"
-	call, err := s.Plat.InvokeRPC(d, req, wait)
+	call, err := s.Plat.InvokeRPC(r.Context(), d, req, wait)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return

@@ -1,6 +1,7 @@
 package mqtt
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -312,7 +313,7 @@ func TestAlinkRPCRoundTrip(t *testing.T) {
 
 	done := make(chan *models.RPCCall, 1)
 	go func() {
-		call, err := plat.InvokeRPC(d, services.RPCRequest{Method: "reboot", Params: map[string]any{"on": true}, TimeoutMS: 3000}, true)
+		call, err := plat.InvokeRPC(context.Background(), d, services.RPCRequest{Method: "reboot", Params: map[string]any{"on": true}, TimeoutMS: 3000}, true)
 		if err != nil {
 			close(done)
 			return

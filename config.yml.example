@@ -8,11 +8,16 @@
 server:
   http_addr: ":8080"                                  # env: SERVER_HTTP_ADDR (or HTTP_ADDR)
   platform_name: "Cogitor IoT"                        # env: SERVER_PLATFORM_NAME (or PLATFORM_NAME)
+  # Requests slower than this are logged at WARN instead of INFO.
+  slow_request_ms: 2000                               # env: HTTP_SLOW_REQUEST_MS (or SERVER_SLOW_REQUEST_MS)
 
 # Prometheus scrape endpoint: Go runtime, process, DB pool, HTTP routes and
 # business counters. Use "127.0.0.1:9102" when Prometheus runs on the same host.
 metrics:
   addr: ":9102"                                       # env: METRICS_ADDR
+  # Serve /debug/pprof/ on the same listener while diagnosing a stall. Keep it off
+  # when the scrape port is reachable from outside: a goroutine dump is not free.
+  pprof: false                                        # env: METRICS_PPROF (or PPROF_ENABLED)
 
 timezone: "Asia/Bangkok"                              # env: TIMEZONE
 log_level: info                                       # env: LOG_LEVEL  —  debug | info | warn | error
@@ -21,7 +26,10 @@ database:
   driver: "sqlite"                                    # env: DATABASE_DRIVER  —  sqlite | postgres
   dsn: "/opt/iot-platform/lib/platform.db"                 # env: DATABASE_DSN
   # dsn: "postgres://user:pass@localhost:5432/iot_platform?sslmode=disable"
-  max_open_conns: 8                                   # env: DATABASE_MAX_OPEN_CONNS  —  parsed but currently NOT applied (sqlite 1, postgres 8 hardcoded)
+  # 0 keeps the driver defaults: SQLite opens 4 connections (WAL readers run in
+  # parallel, writes are serialized by the platform), PostgreSQL 8 open / 2 idle.
+  # SQLite on ":memory:" stays at 1 connection regardless.
+  max_open_conns: 0                                   # env: DATABASE_MAX_OPEN_CONNS (or DB_MAX_OPEN_CONNS)
 
 mqtt:
   addr: ":1883"                                       # env: MQTT_ADDR
@@ -74,6 +82,8 @@ platform:
   broker_host_public: "192.168.1.22"                  # env: PLATFORM_BROKER_HOST_PUBLIC  —  MQTT TCP/TLS host; behind Cloudflare use a DNS-only name
   telemetry_retention_days: 30                        # env: PLATFORM_TELEMETRY_RETENTION_DAYS
   rpc_default_timeout_ms: 30000                       # env: PLATFORM_RPC_DEFAULT_TIMEOUT_MS
+  # Ceiling for a caller-supplied timeout_ms (REST, MCP); a longer wait is clamped.
+  rpc_max_timeout_ms: 300000                          # env: RPC_MAX_TIMEOUT_MS (or PLATFORM_RPC_MAX_TIMEOUT_MS)
   lab_allow_unknown_devices: false                    # env: PLATFORM_LAB_ALLOW_UNKNOWN_DEVICES  —  currently has no effect
 
 # bootstrap.* does NOT create an account — the setup wizard does (account slug/name are entered there).

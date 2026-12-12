@@ -20,6 +20,8 @@ Full examples: `config.yml.example`, `.env.example`.
 |----------|---------|---------|
 | `HTTP_ADDR` | `:8080` | HTTP listen address (dashboard + API) |
 | `METRICS_ADDR` | `:9102` | Prometheus scrape listener (`/metrics`). Separate from `HTTP_ADDR` and from node_exporter's `:9100` — see [Prometheus metrics](07-internal-plugins.md#prometheus-metrics) |
+| `METRICS_PPROF` | `false` | Also serve `/debug/pprof/` on the scrape listener: CPU, heap and goroutine profiles for a stall. Leave off when that port is reachable from outside |
+| `HTTP_SLOW_REQUEST_MS` | `2000` | Access-log latency at or above which a request is logged at WARN as `slow request` |
 | `MQTT_ADDR` | `:1883` | MQTT TCP listener |
 | `MQTT_TLS_ADDR` | `:8883` | MQTT over TLS listener (active only when `MQTT_TLS_CERT` + `MQTT_TLS_KEY` are set) |
 | `MQTT_TOPIC_ALIAS_MAX` | `10` | Highest MQTT 5 topic alias a client may use on one connection, announced in CONNACK. `0` disables topic aliases — see [04-mqtt.md](04-mqtt.md#topic-aliases) |
@@ -40,7 +42,7 @@ Full examples: `config.yml.example`, `.env.example`.
 
 `ADMIN_EMAIL` / `ADMIN_PASSWORD` / `ADMIN_LOGIN` and `BOOTSTRAP_ACCOUNT_*` **do not** create an admin or account — use the setup wizard below.
 
-`DATABASE_MAX_OPEN_CONNS` (alias `DB_MAX_OPEN_CONNS`) is parsed but currently **not applied**: the pool size is hardcoded in `internal/db/db.go` (SQLite — 1 connection, PostgreSQL — 8 open / 2 idle).
+`DATABASE_MAX_OPEN_CONNS` (alias `DB_MAX_OPEN_CONNS`) caps the connection pool. Defaults: SQLite 4 connections, PostgreSQL 8 open / 2 idle. SQLite allows many readers but one writer, so the platform serializes statements that may write and leaves SELECTs parallel; SQLite on `:memory:` is pinned to a single connection, because every connection would otherwise get its own empty database. Requests slower than `HTTP_SLOW_REQUEST_MS` (default `2000`) are logged at WARN as `slow request`, so a saturated pool is visible in `web.log` without scraping metrics.
 
 ---
 

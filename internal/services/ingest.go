@@ -1,6 +1,7 @@
 package services
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,10 @@ import (
 	"cogitor-iot-platform/internal/models"
 	"cogitor-iot-platform/internal/protocol"
 )
+
+// defaultRPCWaitTimeout applies when neither the request nor the configuration
+// carries a usable wait time.
+const defaultRPCWaitTimeout = 30 * time.Second
 
 // parseUint32ID extracts a uint32 from raw JSON that may be a number or a string.
 func parseUint32ID(raw json.RawMessage) (uint32, error) {
@@ -443,17 +448,14 @@ type RPCRequest struct {
 	CorrelationID string         `json:"correlation_id"`
 }
 
-func (p *Platform) InvokeRPC(d *models.Device, req RPCRequest, wait bool) (*models.RPCCall, error) {
+func (p *Platform) InvokeRPC(ctx context.Context, d *models.Device, req RPCRequest, wait bool) (*models.RPCCall, error) {
 	if req.Method == "" {
 		return nil, errors.New("method required")
 	}
 	if req.Params == nil {
 		req.Params = map[string]any{}
 	}
-	timeout := p.Cfg.Platform.RPCDefaultTimeout
-	if req.TimeoutMS > 0 {
-		timeout = time.Duration(req.TimeoutMS) * time.Millisecond
-	}
+	timeout := p.rpcWaitTimeout(req.TimeoutMS)
 	rid := p.nextRPCID()
 	now := db.NowMS()
 	paramsJSON := jsonValue(req.Params)
@@ -486,10 +488,17 @@ func (p *Platform) InvokeRPC(d *models.Device, req RPCRequest, wait bool) (*mode
 	if !wait {
 		return &call, nil
 	}
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
 	select {
 	case done := <-ch:
 		return &done, nil
-	case <-time.After(timeout):
+	case <-ctx.Done():
+		// The caller went away (client disconnected, HTTP write deadline). The
+		// row stays pending so a late device reply still closes it instead of
+		// being recorded twice.
+		return nil, ctx.Err()
+	case <-timer.C:
 		p.execBestEffort(`UPDATE rpc_calls SET status='timeout', code=408, message='timeout', completed_at=? WHERE id=?`, db.NowMS(), pk)
 		call.Status = "timeout"
 		code := 408
@@ -500,6 +509,24 @@ func (p *Platform) InvokeRPC(d *models.Device, req RPCRequest, wait bool) (*mode
 		metrics.RPCCall(d.AccountSlug, d.ProductID, req.Method, "timeout")
 		return &call, nil
 	}
+}
+
+// rpcWaitTimeout turns a caller-supplied wait into a bounded one. An unclamped
+// timeout_ms parks a goroutine and a pending rpc_calls row for as long as the
+// client asks for, which on a single-vCPU host is how a few abandoned requests
+// turn into a stalled platform.
+func (p *Platform) rpcWaitTimeout(requestedMS int) time.Duration {
+	timeout := p.Cfg.Platform.RPCDefaultTimeout
+	if requestedMS > 0 {
+		timeout = time.Duration(requestedMS) * time.Millisecond
+	}
+	if max := p.Cfg.Platform.RPCMaxTimeout; max > 0 && timeout > max {
+		timeout = max
+	}
+	if timeout <= 0 {
+		timeout = defaultRPCWaitTimeout
+	}
+	return timeout
 }
 
 func (p *Platform) CompleteRPC(d *models.Device, payload []byte) error {

@@ -276,7 +276,7 @@ func (p *Platform) InvokeRPCForPlugin(pluginID string, bindingID int64, method s
 	}
 
 	// Invoke RPC
-	_, err = p.InvokeRPC(device, RPCRequest{
+	_, err = p.InvokeRPC(context.Background(), device, RPCRequest{
 		Method:        method,
 		Params:        params,
 		TimeoutMS:     timeoutMS,

@@ -1,6 +1,7 @@
 package mqtt
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"testing"
@@ -343,7 +344,7 @@ func TestRPCRoundTripShort(t *testing.T) {
 
 	done := make(chan *models.RPCCall, 1)
 	go func() {
-		call, err := plat.InvokeRPC(alice, services.RPCRequest{Method: "setLed", Params: map[string]any{"on": true}, TimeoutMS: 3000}, true)
+		call, err := plat.InvokeRPC(context.Background(), alice, services.RPCRequest{Method: "setLed", Params: map[string]any{"on": true}, TimeoutMS: 3000}, true)
 		if err != nil {
 			close(done)
 			return
@@ -401,7 +402,7 @@ func TestRPCRoundTripStringID(t *testing.T) {
 
 	done := make(chan *models.RPCCall, 1)
 	go func() {
-		call, err := plat.InvokeRPC(alice, services.RPCRequest{Method: "reboot", TimeoutMS: 3000}, true)
+		call, err := plat.InvokeRPC(context.Background(), alice, services.RPCRequest{Method: "reboot", TimeoutMS: 3000}, true)
 		if err != nil {
 			close(done)
 			return

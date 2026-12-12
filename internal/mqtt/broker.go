@@ -262,9 +262,11 @@ func (b *Broker) Publish(topic string, qos byte, retained bool, payload []byte) 
 		b.note("error", "publish", "inline", "", "", topic, err.Error(), len(payload))
 		return err
 	}
+	// Internal rules-bus fan-out echoes one publish per telemetry sample; at
+	// INFO that dwarfs every real event in the log.
 	level := "info"
-	if !strings.Contains(topic, "/"+protocol.SegEvents+"/") {
-		level = "info"
+	if strings.Contains(topic, "/"+protocol.SegEvents+"/") {
+		level = "debug"
 	}
 	b.note(level, "publish", "inline", "", "", topic, "", len(payload))
 	return nil

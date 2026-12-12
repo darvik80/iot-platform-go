@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api/client';
-import { platformWS } from '../api/ws';
+import { useLiveReload } from '../api/live';
+import type { WSMessage } from '../api/ws';
 import { dialectOf } from '../dialects';
 import { AttrForm } from '../components/AttrForm';
 import { ConfirmModal } from '../components/ConfirmModal';
@@ -18,6 +19,8 @@ import { useAuth } from '../auth/AuthContext';
 import type { DeviceCredentials, DeviceDetail, Firmware, OTAJob } from '../types';
 
 type DetailTab = 'overview' | 'applets';
+
+const LIVE_EVENTS = ['device.status', 'event', 'telemetry', 'mqtt', 'ota.progress'];
 
 export function DeviceDetailPage() {
   const { id } = useParams();
@@ -60,12 +63,29 @@ export function DeviceDetailPage() {
     }
   }, [id]);
 
-  useEffect(() => {
-    void load();
-    return platformWS.subscribe((msg) => {
-      if (msg.event === 'device.status' || msg.event === 'telemetry' || msg.event === 'event' || msg.event === 'mqtt' || msg.event === 'ota.progress') void load();
-    });
-  }, [load]);
+  // One event per telemetry sample of every device in the account arrives here, and
+  // each refetch is three queries. Filtering to this device and batching the burst is
+  // what keeps an open detail page from saturating the database.
+  const liveIdentity = useMemo(() => {
+    const dev = detail?.device;
+    if (!dev) return null;
+    return new Set([String(dev.id), dev.device_id, `${dev.product_id}.${dev.device_id}`]);
+  }, [detail]);
+
+  // The platform names the device differently per event: telemetry and ota.progress
+  // put the numeric key in device_id, device.status in id, events in device_pk, and
+  // the broker feed only carries the dialect username.
+  const isThisDevice = useCallback(
+    (msg: WSMessage) => {
+      if (!liveIdentity) return true;
+      const data = msg.data as Record<string, unknown> | undefined;
+      if (!data) return false;
+      return ['device_pk', 'id', 'device_id', 'device', 'username'].some((key) => liveIdentity.has(String(data[key])));
+    },
+    [liveIdentity],
+  );
+
+  useLiveReload(load, LIVE_EVENTS, 15000, 3000, true, isThisDevice);
 
   const saveTags = async (tags: string[]) => {
     try {

@@ -52,6 +52,7 @@ func TestSmokeMetricsEndpoint(t *testing.T) {
 		"platform_mqtt_clients{kind=\"device\"} 1",
 		"platform_mqtt_clients{kind=\"plugin\"} 2",
 		"go_sql_open_connections{db_name=\"platform\"}",
+		"go_sql_wait_duration_seconds_total{db_name=\"platform\"}",
 		"go_goroutines",
 		"process_start_time_seconds",
 	} {

@@ -1,6 +1,7 @@
 package services
 
 import (
+	"context"
 	"encoding/json"
 	"sync"
 	"testing"
@@ -253,7 +254,7 @@ func TestSetDesiredNoPublishWhenPubNil(t *testing.T) {
 func TestInvokeRPCDownlinkShort(t *testing.T) {
 	plat, d, pub := newIngestPlatform(t)
 
-	call, err := plat.InvokeRPC(d, RPCRequest{Method: "setLed", Params: map[string]any{"on": true}}, false)
+	call, err := plat.InvokeRPC(context.Background(), d, RPCRequest{Method: "setLed", Params: map[string]any{"on": true}}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,7 +285,7 @@ func TestInvokeRPCDownlinkFull(t *testing.T) {
 	plat, d, pub := newIngestPlatform(t)
 	setStyle(t, plat, d, protocol.StyleFull)
 
-	if _, err := plat.InvokeRPC(d, RPCRequest{Method: "reboot"}, false); err != nil {
+	if _, err := plat.InvokeRPC(context.Background(), d, RPCRequest{Method: "reboot"}, false); err != nil {
 		t.Fatal(err)
 	}
 	m := pub.last(t)
@@ -298,7 +299,7 @@ func TestInvokeRPCDownlinkFull(t *testing.T) {
 
 func TestInvokeRPCRequiresMethod(t *testing.T) {
 	plat, d, _ := newIngestPlatform(t)
-	if _, err := plat.InvokeRPC(d, RPCRequest{}, false); err == nil {
+	if _, err := plat.InvokeRPC(context.Background(), d, RPCRequest{}, false); err == nil {
 		t.Error("empty method accepted")
 	}
 }
@@ -306,7 +307,7 @@ func TestInvokeRPCRequiresMethod(t *testing.T) {
 func TestInvokeRPCTimeout(t *testing.T) {
 	plat, d, _ := newIngestPlatform(t)
 
-	call, err := plat.InvokeRPC(d, RPCRequest{Method: "slow", TimeoutMS: 60}, true)
+	call, err := plat.InvokeRPC(context.Background(), d, RPCRequest{Method: "slow", TimeoutMS: 60}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -328,7 +329,7 @@ func TestInvokeRPCTimeout(t *testing.T) {
 func TestInvokeRPCWithoutPublisherFails(t *testing.T) {
 	plat, d, _ := newIngestPlatform(t)
 	plat.SetPublisher(nil)
-	if _, err := plat.InvokeRPC(d, RPCRequest{Method: "x"}, false); err == nil {
+	if _, err := plat.InvokeRPC(context.Background(), d, RPCRequest{Method: "x"}, false); err == nil {
 		t.Error("expected error when publisher is nil")
 	}
 }

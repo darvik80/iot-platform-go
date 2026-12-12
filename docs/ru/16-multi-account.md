@@ -12,7 +12,7 @@
 > **Статус реализации (сверено с кодом 30.09.2026).** Это спецификация; код в нескольких местах от неё отличается:
 > - **Маршруты плоские**, привязаны к активному аккаунту из JWT: `/members`, `/invitations`, `/plugins/policies`, `/audit-log`, `/me/accounts`, `POST /auth/switch-account` — а не `/accounts/{id}/...`. CRUD аккаунтов (`/accounts`), `POST /auth/refresh` и заголовка `X-Account-Id` нет.
 > - Колонки `users.is_platform_admin` нет. Админ платформы — пользователь, чей id записан в `settings.platform_admin_user_id` (админ из мастера; на старых БД — первый пользователь с `users.role=admin`). Только он может смотреть и удалять всех пользователей (`GET/DELETE /users`); админ аккаунта может `PATCH /users/{id}` только для пользователей, состоящих исключительно в его аккаунте.
-> - Переменных `INVITE_TTL_HOURS` (TTL захардкожен — 72 ч), `WIZARD_AUTO_DISABLE`, `WIZARD_WRITE_ENV`, `PROMETHEUS_EXPORTER_DEFAULT_PORT`, `DB_STATEMENT_TIMEOUT_MS` нет; `DB_MAX_OPEN_CONNS` / `DATABASE_MAX_OPEN_CONNS` читается, но не применяется.
+> - Переменных `INVITE_TTL_HOURS` (TTL захардкожен — 72 ч), `WIZARD_AUTO_DISABLE`, `WIZARD_WRITE_ENV`, `PROMETHEUS_EXPORTER_DEFAULT_PORT`, `DB_STATEMENT_TIMEOUT_MS` нет; `DB_MAX_OPEN_CONNS` / `DATABASE_MAX_OPEN_CONNS` применяется с 1.12.1 (по умолчанию: SQLite — 4 соединения, PostgreSQL — 8 открытых / 2 простаивающих).
 > - **Мастер настройки**: API `/api/v1/setup/*`, UI `/setup`; состояние хранится **на сервере в памяти** (не в `localStorage`); запускается, когда в БД нет ни пользователей, ни аккаунтов; результат пишется в таблицу `settings` и в `config.yml`. Маршруты мастера смонтированы только пока он работает; после завершения `GET /api/v1/setup/state` отвечает `{"completed":true}`, остальных `/setup`-маршрутов нет. API состояния никогда не отдаёт секреты (только флаги `*_set` и DSN со скрытым паролем).
 > - Real-time канал — **WebSocket** `/api/v1/ws`, не SSE; каждое соединение получает события только своего активного аккаунта (общие события брокера — админу платформы).
 > - **MCP** ограничен активным аккаунтом токена (параметра `account_id` нет — для смены области переключите аккаунт).
@@ -630,7 +630,7 @@ ALTER TABLE users ADD COLUMN is_platform_admin INTEGER NOT NULL DEFAULT 0;
 | `PROMETHEUS_EXPORTER_DEFAULT_PORT` | `9100` | Default port для плагина |
 | `WIZARD_WRITE_ENV` | `false` | Если `true` — Apply пишет конфиг ещё и в `.env` (F-1413) |
 | `DB_STATEMENT_TIMEOUT_MS` | `30000` | Postgres `statement_timeout` (sqlite игнорирует) |
-| `DB_MAX_OPEN_CONNS` | `8` | Для postgres — connection pool; для sqlite — игнорируется (всегда 1 writer). *Пока не применяется: пул захардкожен (postgres 8 открытых / 2 простаивающих, sqlite 1)* |
+| `DB_MAX_OPEN_CONNS` | (auto) | Размер пула соединений. Применяется с 1.12.1: SQLite — 4 соединения по умолчанию (писатель один: запись сериализует платформа, чтения идут параллельно), PostgreSQL — 8 открытых / 2 простаивающих |
 
 ### Удалённые / устаревшие
 

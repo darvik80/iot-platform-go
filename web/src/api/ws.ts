@@ -1,4 +1,6 @@
-type Handler = (msg: { event?: string; data?: unknown }) => void;
+export type WSMessage = { event?: string; data?: unknown };
+
+type Handler = (msg: WSMessage) => void;
 
 export class PlatformWS {
   private ws: WebSocket | null = null;

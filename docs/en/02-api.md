@@ -215,7 +215,7 @@ PATCH body is a flat JSON object. Platform persists and publishes `attributes/up
 { "method": "reboot", "params": { "delayMs": 1000 }, "timeout_ms": 30000 }
 ```
 
-By default the request waits for the device response (up to `timeout_ms`, otherwise the platform default). `?wait=0` — fire-and-forget. The RPC `id` sent to the device is a sequential integer.
+By default the request waits for the device response (up to `timeout_ms`, otherwise the platform default, and never above `RPC_MAX_TIMEOUT_MS`). `?wait=0` — fire-and-forget. The RPC `id` sent to the device is a sequential integer. If the client disconnects while the platform waits, the handler returns at once and the call stays `pending`: a late device reply still closes it.
 
 ### History
 

@@ -126,7 +126,7 @@ The platform itself sends `logsEnabled` and `logLevel` when log collection is co
 
 - `id` is a sequential integer (uint32); the reply may carry it as a number or a numeric string.
 - `code: 0` means success (`ok`); anything else is `error`. Put the result in `data`.
-- Timeout is 30 s (`RPC_DEFAULT_TIMEOUT_MS`, or the call's `timeout_ms`); after it the call is marked `timeout` / `408` and a late reply is ignored.
+- The wait is 30 s by default (`RPC_DEFAULT_TIMEOUT_MS`, or the call's `timeout_ms`, clamped to `RPC_MAX_TIMEOUT_MS`); after it the call is marked `timeout` / `408` and a late reply is ignored. If the caller goes away first, the platform stops waiting and the call stays `pending` — the device reply still closes it.
 - `rpc-list` (alias `rpc_list`) is a built-in method that returns the device's method catalog (each parameter: `{type, required, default?}`); the dashboard calls it on online devices. The method schema is in [09-product-schema.md](09-product-schema.md).
 
 ### RPC device → platform

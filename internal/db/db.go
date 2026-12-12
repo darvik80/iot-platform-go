@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -34,29 +35,48 @@ const (
 type DB struct {
 	Raw     *sql.DB
 	Dialect Dialect
+
+	// writeMu serializes statements that may write. SQLite allows many
+	// concurrent readers but only one writer, so without it a pool of
+	// connections turns ordinary reads into writer-waiting too: every request
+	// queued behind whichever statement held the single connection.
+	writeMu         sync.Mutex
+	serializeWrites bool
 }
 
 // Open opens a database connection and runs migrations.
 // driver: "sqlite" or "postgres"
 // dsn: connection string (file path for sqlite, URL for postgres)
-func Open(driver, dsn string) (*DB, error) {
+// An optional maxOpen caps the connection pool; 0 keeps the per-dialect
+// default. Values below 1 are treated as 1.
+func Open(driver, dsn string, maxOpen ...int) (*DB, error) {
 	dialect := Dialect(driver)
+
+	limit := 0
+	if len(maxOpen) > 0 {
+		limit = maxOpen[0]
+	}
 
 	var raw *sql.DB
 	var err error
+	var serialize bool
 
 	switch dialect {
 	case DialectSQLite:
-		raw, err = openSQLite(dsn)
+		raw, err = openSQLite(dsn, limit)
+		// Only an in-file database can share one WAL between connections. An
+		// in-memory database is private to each connection, so it stays pinned
+		// to one, which also serializes writes on its own.
+		serialize = poolSize(limit, defaultSQLitePool) > 1 && !isMemoryPath(dsn)
 	case DialectPostgres:
-		raw, err = openPostgres(dsn)
+		raw, err = openPostgres(dsn, limit)
 	default:
 		return nil, fmt.Errorf("unsupported database driver: %s", driver)
 	}
 	if err != nil {
 		return nil, err
 	}
-	return &DB{Raw: raw, Dialect: dialect}, nil
+	return &DB{Raw: raw, Dialect: dialect, serializeWrites: serialize}, nil
 }
 
 // Close closes the underlying database.
@@ -66,7 +86,14 @@ func (d *DB) Close() error { return d.Raw.Close() }
 func (d *DB) Ping() error { return d.Raw.Ping() }
 
 // SetMaxOpenConns sets the max open connections on the underlying DB.
-func (d *DB) SetMaxOpenConns(n int) { d.Raw.SetMaxOpenConns(n) }
+// Callers that widen the SQLite pool after Open must keep write serialization
+// on, otherwise two connections can attempt to write at once.
+func (d *DB) SetMaxOpenConns(n int) {
+	d.Raw.SetMaxOpenConns(n)
+	if n > 1 {
+		d.serializeWrites = true
+	}
+}
 
 // SetMaxIdleConns sets the max idle connections on the underlying DB.
 func (d *DB) SetMaxIdleConns(n int) { d.Raw.SetMaxIdleConns(n) }
@@ -74,11 +101,28 @@ func (d *DB) SetMaxIdleConns(n int) { d.Raw.SetMaxIdleConns(n) }
 // SetConnMaxLifetime sets the max connection lifetime on the underlying DB.
 func (d *DB) SetConnMaxLifetime(t time.Duration) { d.Raw.SetConnMaxLifetime(t) }
 
+// lockWrite takes the writer gate for statements that may modify the database.
+// Exec cannot be classified reliably as a read, so all Exec and Begin calls go
+// through it; SELECTs stay lock-free and run in parallel.
+func (d *DB) lockWrite() {
+	if d.serializeWrites {
+		d.writeMu.Lock()
+	}
+}
+
+func (d *DB) unlockWrite() {
+	if d.serializeWrites {
+		d.writeMu.Unlock()
+	}
+}
+
 // Exec executes a query with automatic placeholder conversion.
 // For PostgreSQL INSERT statements without RETURNING, automatically appends
 // RETURNING id so that LastInsertId() works correctly.
 func (d *DB) Exec(query string, args ...any) (Result, error) {
 	q, a := d.convert(query, args...)
+	d.lockWrite()
+	defer d.unlockWrite()
 	if d.Dialect == DialectPostgres && isInsert(q) && !hasReturning(q) {
 		return d.execInsertReturning(q, a)
 	}
@@ -98,13 +142,17 @@ func (d *DB) QueryRow(query string, args ...any) *sql.Row {
 	return d.Raw.QueryRow(q, a...)
 }
 
-// Begin starts a transaction with dialect-aware SQL conversion.
+// Begin starts a transaction with dialect-aware SQL conversion. A transaction
+// may contain writes, so it holds the writer gate until it is finished.
 func (d *DB) Begin() (*Tx, error) {
+	d.lockWrite()
 	tx, err := d.Raw.Begin()
 	if err != nil {
+		d.unlockWrite()
 		return nil, err
 	}
-	return &Tx{inner: tx, dialect: d.Dialect}, nil
+	var once sync.Once
+	return &Tx{inner: tx, dialect: d.Dialect, release: func() { once.Do(d.unlockWrite) }}, nil
 }
 
 // convert applies placeholder conversion for the current dialect.
@@ -139,6 +187,9 @@ func (d *DB) execInsertReturning(query string, args []any) (Result, error) {
 type Tx struct {
 	inner   *sql.Tx
 	dialect Dialect
+	// release hands the writer gate back exactly once, whichever of Commit or
+	// Rollback runs last — deferred Rollback after Commit is the normal path.
+	release func()
 }
 
 // Exec executes a query within the transaction.
@@ -163,11 +214,26 @@ func (t *Tx) QueryRow(query string, args ...any) *sql.Row {
 	return t.inner.QueryRow(q, a...)
 }
 
-// Commit commits the transaction.
-func (t *Tx) Commit() error { return t.inner.Commit() }
+// Commit commits the transaction and releases the writer gate.
+func (t *Tx) Commit() error {
+	err := t.inner.Commit()
+	t.done()
+	return err
+}
 
-// Rollback aborts the transaction.
-func (t *Tx) Rollback() error { return t.inner.Rollback() }
+// Rollback aborts the transaction and releases the writer gate. Rolling back a
+// finished transaction returns sql.ErrTxDone and still frees the gate.
+func (t *Tx) Rollback() error {
+	err := t.inner.Rollback()
+	t.done()
+	return err
+}
+
+func (t *Tx) done() {
+	if t.release != nil {
+		t.release()
+	}
+}
 
 func (t *Tx) convert(query string, args ...any) (string, []any) {
 	if t.dialect == DialectPostgres {
@@ -270,19 +336,51 @@ func isTableWithoutID(query string) bool {
 
 // ── Raw open helpers (return *sql.DB for migration use) ─────────────────────
 
-func openSQLite(path string) (*sql.DB, error) {
+// Pool sizes used when the operator does not configure DATABASE_MAX_OPEN_CONNS.
+// SQLite in WAL mode serves concurrent readers, so reads get more than one
+// connection; writes are still serialized by the writer gate.
+const (
+	defaultSQLitePool   = 4
+	defaultPostgresPool = 8
+	defaultPostgresIdle = 2
+	maxSQLiteIdle       = 8
+)
+
+func poolSize(configured, def int) int {
+	if configured > 0 {
+		return configured
+	}
+	return def
+}
+
+// isMemoryPath reports whether a SQLite location is an in-memory database,
+// which SQLite scopes to a single connection.
+func isMemoryPath(path string) bool {
+	return strings.Contains(path, ":memory") || strings.Contains(path, "mode=memory")
+}
+
+func openSQLite(path string, maxOpen int) (*sql.DB, error) {
 	dir := filepath.Dir(path)
 	if dir != "." && dir != "" {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return nil, fmt.Errorf("create db dir: %w", err)
 		}
 	}
-	dsn := fmt.Sprintf("file:%s?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)", filepath.ToSlash(path))
+	// synchronous(NORMAL) is the documented pairing for WAL: a commit no longer
+	// fsyncs, so the writer stops spending most of its time waiting on the
+	// disk. Committed transactions survive an application crash; only the last
+	// ones can be lost if the whole host loses power.
+	dsn := fmt.Sprintf("file:%s?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)", filepath.ToSlash(path))
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(1)
+	pool := poolSize(maxOpen, defaultSQLitePool)
+	if isMemoryPath(path) {
+		pool = 1
+	}
+	db.SetMaxOpenConns(pool)
+	db.SetMaxIdleConns(min(pool, maxSQLiteIdle))
 	db.SetConnMaxLifetime(0)
 	if err := db.Ping(); err != nil {
 		_ = db.Close()
@@ -295,13 +393,14 @@ func openSQLite(path string) (*sql.DB, error) {
 	return db, nil
 }
 
-func openPostgres(dsn string) (*sql.DB, error) {
+func openPostgres(dsn string, maxOpen int) (*sql.DB, error) {
 	db, err := sql.Open("pgx", dsn)
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(8)
-	db.SetMaxIdleConns(2)
+	pool := poolSize(maxOpen, defaultPostgresPool)
+	db.SetMaxOpenConns(pool)
+	db.SetMaxIdleConns(min(pool, defaultPostgresIdle))
 	db.SetConnMaxLifetime(5 * time.Minute)
 	if err := db.Ping(); err != nil {
 		_ = db.Close()

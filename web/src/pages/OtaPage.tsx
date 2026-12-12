@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api/client';
-import { platformWS } from '../api/ws';
+import { useLiveReload } from '../api/live';
 import { useAuth } from '../auth/AuthContext';
 import { errorMsg, useToast } from '../components/Toast';
 import { formatBytes, formatOtaProgress } from '../utils/format';
 import { useT } from '../i18n/I18nContext';
 import type { Device, Firmware, OTAJob, OTANotifyResult, Product } from '../types';
+
+const OTA_LIVE_EVENTS = ['ota.progress', 'device.status'];
 
 export function OtaPage() {
   const { settings } = useAuth();
@@ -45,12 +47,9 @@ export function OtaPage() {
     }
   }, []);
 
-  useEffect(() => {
-    void load();
-    return platformWS.subscribe((msg) => {
-      if (msg.event === 'ota.progress' || msg.event === 'device.status') void load();
-    });
-  }, [load]);
+  // Every device in the account flips status while an upgrade runs, and this page
+  // reloads four lists at a time; batching turns a per-event storm into one poll.
+  useLiveReload(load, OTA_LIVE_EVENTS, 15000, 3000);
 
   const existingSameVersion = useMemo(() => {
     const mod = (form.module || 'main').trim() || 'main';

@@ -527,17 +527,20 @@ Configuration priority (first non-empty wins): **OS env → `./config.yml` → `
 | `SQLITE_PATH` | `/opt/iot-platform/lib/platform.db` | SQLite database file (legacy, use DATABASE_DSN) |
 | `DATABASE_DRIVER` | `sqlite` | Database driver: `sqlite` or `postgres` |
 | `DATABASE_DSN` | (auto) | Database DSN (e.g. `postgres://user:pass@host/db?sslmode=disable`) |
-| `DB_MAX_OPEN_CONNS` | `8` | Parsed but currently not applied (SQLite uses 1, PostgreSQL 8) |
+| `DB_MAX_OPEN_CONNS` | (auto) | Open database connections. Defaults: SQLite 4, PostgreSQL 8. SQLite keeps one writer — writes are serialized, reads run in parallel |
 | `DATA_DIR` | (auto) | Data directory (defaults to DB file dir for SQLite, `./data` for Postgres) |
 | `PUBLIC_BASE_URL` | `http://localhost:8080` | Public URL for OTA downloads, email links, OAuth. **Must be device-reachable** |
 | `PLATFORM_NAME` | `Cogitor IoT` | Platform display name |
 | `TIMEZONE` | `UTC` | IANA timezone for schedules and quiet hours |
 | `LOG_LEVEL` | `info` | `debug` / `info` / `warn` / `error` |
 | `LOG_DIR` | _(empty)_ | Directory for per-component log files `web.log`, `mqtt.log`, `platform.log`. Each rotates at 50 MiB and keeps 5 backups (`web.log.1` …). Empty = stdout only. Stdout still receives every line |
+| `METRICS_PPROF` | `false` | Serve `/debug/pprof/` on the scrape listener while diagnosing a stall; keep the port off the public network |
+| `HTTP_SLOW_REQUEST_MS` | `2000` | Requests slower than this are logged at WARN as `slow request` instead of INFO |
 | `JWT_SECRET` | (dev default) | JWT signing key — **change in production** |
 | `ADMIN_LOGIN` / `ADMIN_EMAIL` / `ADMIN_PASSWORD` | `admin` / `admin@cogitor.local` / `admin` | Used only by the setup wizard; an existing DB is never re-seeded |
 | `TELEMETRY_RETENTION_DAYS` | `30` | Telemetry cleanup period |
-| `RPC_DEFAULT_TIMEOUT_MS` | `30000` | RPC response wait timeout |
+| `RPC_DEFAULT_TIMEOUT_MS` | `30000` | RPC response wait timeout when the caller asks for none |
+| `RPC_MAX_TIMEOUT_MS` | `300000` | Ceiling for a caller-supplied `timeout_ms` (REST, MCP); longer waits are clamped |
 | `BROKER_HOST_PUBLIC` | `localhost` | MQTT TCP/TLS host shown in device credentials (behind Cloudflare: a DNS-only name) |
 | `MQTT_WS_PUBLIC_URL` | — | MQTT-over-WebSocket URL behind a reverse proxy, e.g. `wss://iot.example.com/mqtt` |
 | `REGISTER_ENABLED` | `true` | Allow self-registration (disable on private installs) |

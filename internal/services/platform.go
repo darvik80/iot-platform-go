@@ -208,7 +208,7 @@ func (p *Platform) publishRules(accountSlug, productID, deviceID, kind string, p
 	}
 	topic := fmt.Sprintf("%s/events/%s/%s/%s/%s", p.Cfg.Rules.Prefix, accountSlug, productID, deviceID, kind)
 	if p.Log != nil {
-		p.Log.Info("rules bus publish",
+		p.Log.Debug("rules bus publish",
 			"topic", topic, "kind", kind,
 			"account", accountSlug, "product", productID, "device", deviceID,
 			"bytes", len(b))

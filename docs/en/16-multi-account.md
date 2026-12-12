@@ -12,7 +12,7 @@
 > **Implementation status (checked against code, 30.09.2026).** This is a specification; the shipped code differs in several places:
 > - **Routes are flat**, scoped to the active account from the JWT: `/members`, `/invitations`, `/plugins/policies`, `/audit-log`, `/me/accounts`, `POST /auth/switch-account` — not `/accounts/{id}/...`. There is no accounts CRUD (`/accounts`), no `POST /auth/refresh` and no `X-Account-Id` header.
 > - No `users.is_platform_admin` column. The platform admin is the user whose id is stored in `settings.platform_admin_user_id` (the wizard's admin; on older DBs the first user with `users.role=admin`). Only this user can list/delete all users (`GET/DELETE /users`); an account admin can `PATCH /users/{id}` only for users who belong to that account alone.
-> - Env vars `INVITE_TTL_HOURS` (TTL is hardcoded to 72 h), `WIZARD_AUTO_DISABLE`, `WIZARD_WRITE_ENV`, `PROMETHEUS_EXPORTER_DEFAULT_PORT`, `DB_STATEMENT_TIMEOUT_MS` do not exist; `DB_MAX_OPEN_CONNS` / `DATABASE_MAX_OPEN_CONNS` is parsed but not applied.
+> - Env vars `INVITE_TTL_HOURS` (TTL is hardcoded to 72 h), `WIZARD_AUTO_DISABLE`, `WIZARD_WRITE_ENV`, `PROMETHEUS_EXPORTER_DEFAULT_PORT`, `DB_STATEMENT_TIMEOUT_MS` do not exist; `DB_MAX_OPEN_CONNS` / `DATABASE_MAX_OPEN_CONNS` is applied since 1.12.1 (defaults: SQLite 4 connections, PostgreSQL 8 open / 2 idle).
 > - **Setup wizard**: API `/api/v1/setup/*`, UI `/setup`; state is kept **server-side in memory** (not `localStorage`); it runs when the DB has no users and no accounts; the result goes to the `settings` table and `config.yml`. Setup routes are mounted only while the wizard runs; once it completes, `GET /api/v1/setup/state` returns `{"completed":true}` and everything else under `/setup` is gone. The state API never returns secrets (only `*_set` flags and a redacted DSN).
 > - Real-time channel is **WebSocket** `/api/v1/ws`, not SSE; each connection receives events of its active account only (platform-wide broker events go to the platform admin).
 > - **MCP** is scoped to the token's active account (no `account_id` parameter — switch account to change scope).
@@ -629,7 +629,7 @@ Full endpoint list and request/response shapes are in [02-api.md](02-api.md) (ad
 | `PROMETHEUS_EXPORTER_DEFAULT_PORT` | `9100` | Default port for the plugin |
 | `WIZARD_WRITE_ENV` | `false` | If `true` — Apply also writes config to `.env` (F-1413) |
 | `DB_STATEMENT_TIMEOUT_MS` | `30000` | Postgres `statement_timeout` (sqlite ignores it) |
-| `DB_MAX_OPEN_CONNS` | `8` | For postgres — connection pool; for sqlite — ignored (always 1 writer). *Not applied yet: pool is hardcoded (postgres 8 open / 2 idle, sqlite 1)* |
+| `DB_MAX_OPEN_CONNS` | (auto) | Connection pool size. Applied since 1.12.1: SQLite defaults to 4 connections (one writer — writes are serialized by the platform, reads run in parallel), PostgreSQL 8 open / 2 idle |
 
 ### Removed / deprecated
 

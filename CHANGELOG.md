@@ -2,6 +2,24 @@
 
 All notable changes to Cogitor IoT Platform are documented in this file.
 
+## [1.12.1] - 2026-12-12
+
+Hotfix release for the platform stall observed on the 512 MB production droplet: one SQLite connection shared by REST reads, telemetry ingest, audit writes and the alert evaluator turned every dashboard refresh into queue time.
+
+### Fixed
+- **Database pool**: `DATABASE_MAX_OPEN_CONNS` / `DB_MAX_OPEN_CONNS` is now applied instead of being parsed and dropped. SQLite defaults to 4 connections (WAL readers run in parallel), PostgreSQL to 8 open / 2 idle. SQLite on `:memory:` stays pinned to one connection, where a pool would hand each caller a separate empty database.
+- **Single writer on SQLite**: statements that may write (`Exec`, `Begin`) pass through an application-level writer gate, so widening the pool does not produce concurrent write attempts; SELECTs stay lock-free. A transaction releases the gate exactly once, which keeps the deferred-`Rollback`-after-`Commit` pattern used across the services from deadlocking.
+- **Write durability vs. latency**: SQLite opens with `synchronous(NORMAL)`, the documented pairing for WAL. Committed transactions survive an application crash; a commit no longer fsyncs, which is what made the writer crawl on cloud disks.
+- **RPC waits**: a caller-supplied `timeout_ms` is clamped to `RPC_MAX_TIMEOUT_MS` (default 300 s) instead of parking a goroutine and a `pending` row for as long as the client asks. An abandoned caller (client disconnect, HTTP write deadline) now releases the wait through its request context — the MCP bridge previously discarded it — and the call stays `pending` so a late device reply still closes it.
+- **Dashboard load**: the device detail page refetched three queries on every telemetry sample, status flip, broker event and OTA progress message of *any* device in the account. Events are now filtered to the device being viewed and batched; the OTA page keeps its event-driven refresh but batches it too. Both pages fall back to polling only while the WebSocket is down.
+
+### Added
+- **Runtime profiling**: `METRICS_PPROF=true` serves `/debug/pprof/` on the scrape listener, so CPU, heap and goroutine profiles can be taken on a 512 MB host without opening another port. Off by default.
+
+### Changed
+- `HTTP_SLOW_REQUEST_MS` (default `2000`): requests at or above this latency are logged at WARN as `slow request`, so a saturated database is visible in `web.log` without a metrics scrape.
+- Rules-bus fan-out and internal inline publishes are logged at DEBUG instead of INFO (~41 k lines per 32 h on the production instance). The Transport page event feed is unchanged.
+
 ## [1.12.0] - 2026-12-06
 
 ### Added

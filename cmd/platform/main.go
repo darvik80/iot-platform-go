@@ -67,6 +67,7 @@ func initConfig() (config.Config, *logs.Set) {
 		"files", configSources(loaded),
 		"db_driver", cfg.Database.Driver,
 		"db_dsn", config.RedactDSN(cfg.Database.DSN),
+		"db_pool", cfg.Database.MaxOpenConns,
 		"http_addr", cfg.HTTP.Addr,
 		"metrics_addr", cfg.Metrics.Addr,
 		"mqtt_addr", cfg.MQTT.Addr,
@@ -90,7 +91,7 @@ func initConfig() (config.Config, *logs.Set) {
 func initDatabase(cfg config.Config, ls *logs.Set) (*db.DB, *services.Platform, *services.SetupService) {
 	log := ls.Platform
 	if cfg.Database.Driver != "" && cfg.Database.DSN != "" {
-		database, err := db.Open(cfg.Database.Driver, cfg.Database.DSN)
+		database, err := db.Open(cfg.Database.Driver, cfg.Database.DSN, cfg.Database.MaxOpenConns)
 		if err != nil {
 			log.Error("database open failed", "driver", cfg.Database.Driver, "err", err)
 			os.Exit(1)
@@ -158,7 +159,7 @@ func runSetupWizard(cfg config.Config, ls *logs.Set) (*db.DB, *services.Platform
 		"smtp_host", cfg.Email.SMTPHost,
 	)
 
-	database, err := db.Open(cfg.Database.Driver, cfg.Database.DSN)
+	database, err := db.Open(cfg.Database.Driver, cfg.Database.DSN, cfg.Database.MaxOpenConns)
 	if err != nil {
 		log.Error("database open failed after setup", "err", err)
 		os.Exit(1)
@@ -230,7 +231,7 @@ func startPlatform(cfg config.Config, ls *logs.Set, database *db.DB, plat *servi
 	metrics.SetBuildInfo(Version, Commit)
 	metrics.RegisterDB(database.Raw)
 	metrics.RegisterDomain(database, log)
-	metricsServer := metrics.Start(cfg.Metrics.Addr, log)
+	metricsServer := metrics.Start(cfg.Metrics.Addr, log, cfg.Metrics.PProf)
 
 	hub := ws.NewHub()
 	plat.SetHub(hub)

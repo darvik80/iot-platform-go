@@ -41,7 +41,7 @@ type pluginRuntime struct {
 }
 
 func (r pluginRuntime) InvokeRPC(method string, params map[string]any) error {
-	_, err := r.plat.InvokeRPC(r.d, RPCRequest{
+	_, err := r.plat.InvokeRPC(context.Background(), r.d, RPCRequest{
 		Method:        method,
 		Params:        params,
 		TimeoutMS:     4000,

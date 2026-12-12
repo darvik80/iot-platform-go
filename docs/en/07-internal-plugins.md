@@ -195,9 +195,9 @@ Metrics are served by the platform core, not by a plugin: `internal/metrics` kee
 | `platform_mqtt_clients` | gauge | `kind` |
 | `platform_build_info` | gauge | `version`, `commit` |
 
-Standard collectors are included: `go_*` and `process_*` (client_golang), plus DB pool stats as `go_sql_*{db_name="platform"}`.
+Standard collectors are included: `go_*` and `process_*` (client_golang), plus DB pool stats as `go_sql_*{db_name="platform"}`. When requests stall, `go_sql_in_use_connections` pinned at the pool ceiling together with a rising `go_sql_wait_duration_seconds_total` is the signature of callers queueing for a connection.
 
-Use `METRICS_ADDR=127.0.0.1:9102` when Prometheus scrapes from the same host; keep `:9102` when it scrapes over the network and firewall the port.
+Use `METRICS_ADDR=127.0.0.1:9102` when Prometheus scrapes from the same host; keep `:9102` when it scrapes over the network and firewall the port. `METRICS_PPROF=true` additionally serves `/debug/pprof/` on this listener — CPU, heap and goroutine profiles for a stall; leave it off while the port is reachable from outside.
 
 ## Metrics dashboard
 
